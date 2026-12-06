@@ -197,7 +197,7 @@ class IntegrationTestRunner {
 
       // Test 7: Read projects resource
       await this.test('Read projects resource', async () => {
-        const result = await this.client.readResource('projects://list');
+        const result = await this.client.readResource({ uri: 'taiga://projects' });
         this.assert(result && result.contents, 'Should return resource contents');
         const content = result.contents[0]?.text || '';
         this.assert(content.includes('Projects') || content.includes('project'), 'Should contain project information');

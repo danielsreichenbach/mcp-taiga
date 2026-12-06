@@ -112,13 +112,16 @@ class TestRunner {
         this.assert(resources && resources.resources, 'Should return resources object');
         this.assert(resources.resources.length > 0, 'Should have at least one resource');
         
+        const resourceNames = resources.resources.map(r => r.name);
         const resourceUris = resources.resources.map(r => r.uri);
-        this.assert(resourceUris.some(uri => uri.includes('taiga-api-docs')), 'Should include API docs resource');
+        // The docs resource is served under name 'taiga-api-docs' at uri 'docs://taiga/api'.
+        const hasDocsResource = resourceNames.includes('taiga-api-docs') && resourceUris.includes('docs://taiga/api');
+        this.assert(hasDocsResource, 'Should include API docs resource');
       });
 
       // Test 3: Read API documentation resource
       await this.test('Read API documentation resource', async () => {
-        const docResource = await this.client.readResource('taiga-api-docs://docs');
+        const docResource = await this.client.readResource({ uri: 'docs://taiga/api' });
         this.assert(docResource && docResource.contents, 'Should return resource contents');
         this.assert(docResource.contents.length > 0, 'Should have content');
         this.assert(docResource.contents[0].text.includes('Taiga API Documentation'), 'Should contain documentation text');
@@ -180,21 +183,28 @@ class TestRunner {
 
       // Test 7: Test invalid tool name
       await this.test('Handle invalid tool name', async () => {
+        let caughtError = null;
+        let caughtResult = null;
         try {
-          await this.client.callTool({
+          caughtResult = await this.client.callTool({
             name: 'nonExistentTool',
             arguments: {}
           });
-          this.assert(false, 'Should have thrown error for invalid tool');
         } catch (error) {
-          this.assert(error.message.includes('Unknown tool') || error.message.includes('not found'), 'Should indicate unknown tool');
+          caughtError = error;
         }
+        // Older SDKs raise a protocol error; newer ones return an isError result.
+        const errText = (caughtError && caughtError.message) || '';
+        const resultText = (caughtResult && caughtResult.content || []).map(c => c.text || '').join(' ');
+        const indicatesMissing = (errText + ' ' + resultText).includes('not found');
+        const errored = !!caughtError || (caughtResult && caughtResult.isError);
+        this.assert(errored && indicatesMissing, 'Should indicate unknown tool');
       });
 
       // Test 8: Test malformed resource URI
       await this.test('Handle malformed resource URI', async () => {
         try {
-          await this.client.readResource('invalid://malformed/uri');
+          await this.client.readResource({ uri: 'invalid://malformed/uri' });
           this.assert(false, 'Should have thrown error for malformed URI');
         } catch (error) {
           this.assert(true, 'Properly handled malformed resource URI');

@@ -485,50 +485,68 @@ The system supports two upload methods optimized for different use cases:
 🗑️ Returns: Wiki page permanently deleted with confirmation details
 ```
 
-## 🔧 Available Tools (42 Total)
+## 🔧 Available Tools (64 Total)
 
 ### 🔐 Authentication (1 tool)
 | Tool | Description |
 |------|-------------|
 | `authenticate` | Authenticate with the Taiga API. Accepts username and password, or a Keycloak `accessToken` for OIDC instances. |
 
-### 📁 Project Management (2 tools)
+### 📁 Project Management (3 tools)
 | Tool | Description |
 |------|-------------|
 | `listProjects` | Get all accessible projects |
 | `getProject` | View detailed project information |
+| `listProjectMembers` | List project members with user IDs for assignments |
 
-### 🏃 Sprint Management (5 tools)
+### 🏃 Sprint Management (7 tools)
 | Tool | Description |
 |------|-------------|
 | `listMilestones` | List all sprints in a project |
 | `getMilestone` | Get complete sprint details including user stories, watchers, owner, timeline, metrics, and full JSON data |
 | `getMilestoneStats` | Get sprint progress and statistics |
 | `createMilestone` | Create new sprints with dates |
+| `editMilestone` | Update sprint name, description, dates, or closed state |
+| `deleteMilestone` | Permanently delete a sprint |
 | `getIssuesByMilestone` | View all issues in a sprint |
 
-### 🐛 Issue Management (6 tools)
+### 🐛 Issue Management (12 tools)
 | Tool | Description |
 |------|-------------|
 | `listIssues` | List issues with sprint info |
 | `getIssue` | Get detailed issue information |
 | `createIssue` | Create issues with priorities/types |
+| `editIssue` | Update subject, description, tags, or assignee |
 | `updateIssueStatus` | Update issue status (e.g., "In Progress", "Done") |
 | `addIssueToSprint` | Assign issues to sprints or remove from sprints |
 | `assignIssue` | Assign issues to team members or unassign |
+| `deleteIssue` | Permanently delete an issue |
+| `listIssueStatuses` | List issue statuses with their IDs |
+| `listIssueTypes` | List issue types (bug, task, enhancement) with their IDs |
+| `listIssuePriorities` | List issue priorities with their IDs |
+| `listIssueSeverities` | List issue severities with their IDs |
 
-### 📝 User Story Management (4 tools)
+### 📝 User Story Management (8 tools)
 | Tool | Description |
 |------|-------------|
 | `listUserStories` | View user stories in a project |
 | `getUserStory` | Get detailed user story information |
 | `createUserStory` | Create new user stories |
+| `updateUserStory` | Update subject, description, tags, or points |
+| `updateUserStoryStatus` | Update user story status |
 | `assignUserStoryToSprint` | Assign a user story to a sprint or unassign it |
+| `deleteUserStory` | Permanently delete a user story |
+| `listUserStoryStatuses` | List user story statuses with their IDs |
 
-### ✅ Task Management (1 tool)
+### ✅ Task Management (6 tools)
 | Tool | Description |
 |------|-------------|
 | `createTask` | Create tasks linked to user stories |
+| `listTasks` | List all tasks in a project |
+| `getTask` | Get detailed task information |
+| `editTask` | Update task subject, description, or status |
+| `deleteTask` | Permanently delete a task |
+| `listTaskStatuses` | List task statuses with their IDs |
 
 ### 🚀 Batch Operations (3 tools)
 | Tool | Description |
@@ -560,7 +578,7 @@ The system supports two upload methods optimized for different use cases:
 | `downloadAttachment` | Download attachments by ID | Flexible download path management |
 | `deleteAttachment` | Delete attachments | Safe deletion with confirmation |
 
-### 🏛️ Epic Management (6 tools)
+### 🏛️ Epic Management (7 tools)
 | Tool | Description |
 |------|-------------|
 | `createEpic` | Create large-scale Epic features |
@@ -569,6 +587,7 @@ The system supports two upload methods optimized for different use cases:
 | `updateEpic` | Update Epic information and status |
 | `linkStoryToEpic` | Link User Stories to Epics |
 | `unlinkStoryFromEpic` | Remove Story-Epic associations |
+| `deleteEpic` | Permanently delete an Epic |
 
 ### 📖 Wiki Management (6 tools)
 | Tool | Description |
@@ -584,7 +603,7 @@ The system supports two upload methods optimized for different use cases:
 
 - **🔥 Zero Setup**: Works immediately with npx
 - **🧠 AI-Native**: Built specifically for conversational project management
-- **🔗 Complete Integration**: Full Taiga API coverage with 39 tools
+- **🔗 Complete Integration**: Full Taiga API coverage with 64 tools
 - **📊 Rich Data**: Detailed progress tracking and statistics
 - **🎯 Sprint-Focused**: Advanced sprint-issue relationship tracking  
 - **🛡️ Secure**: Environment-based credential management
@@ -607,7 +626,7 @@ This project was **inspired by** [mcpTAIGA](https://github.com/adriapedralbes/mc
 From the original basic concept, this version expanded to include:
 
 - **Complete Architectural Redesign**: Professional modular tool system (v1.5.0+)
-- **33 MCP Tools**: From basic functionality to enterprise-grade project management
+- **64 MCP Tools**: From basic functionality to enterprise-grade project management
 - **Advanced Sprint Management**: Complete milestone tracking with detailed statistics
 - **Enhanced Issue Management**: Full issue lifecycle with sprint associations  
 - **Batch Operations**: Efficient bulk creation for large-scale projects (v1.6.0)
@@ -680,7 +699,7 @@ ISC License - This project is licensed under the ISC License, same as the origin
 - **Original Inspiration**: [adriapedralbes](https://github.com/adriapedralbes) / [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
 - **This Implementation**: Substantial rewrite by greddy7574@gmail.com with AI assistance from Claude Code
 - **License**: ISC License
-- **Architecture**: Entirely new modular design with 33 MCP tools across 11 categories
+- **Architecture**: Entirely new modular design with 64 MCP tools across 12 categories
 - **Current Version**: v1.8.0 - Enterprise Integration Edition with Epic Management
 
 ---

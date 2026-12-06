@@ -366,3 +366,202 @@ Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}`;
     }
   }
 };
+/**
+ * Edit issue tool
+ * Updates an issue's subject, description, tags, or assignee
+ */
+export const editIssueTool = {
+  name: 'editIssue',
+  description: 'Update an issue\'s subject, description, tags, or assignee. Only provided fields are changed.',
+  schema: {
+    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    subject: z.string().optional().describe('New subject'),
+    description: z.string().optional().describe('New description'),
+    tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
+    assignee: z.string().optional().describe('Username, email, or user ID of the new assignee (or "unassign" to remove the assignee)'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
+  },
+
+  handler: async ({ issueIdentifier, subject, description, tags, assignee, projectIdentifier }) => {
+    try {
+      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+
+      const updateData = {};
+      if (subject !== undefined) updateData.subject = subject;
+      if (description !== undefined) updateData.description = description;
+      if (tags !== undefined) updateData.tags = tags;
+
+      if (assignee !== undefined) {
+        let assignedToId = null;
+
+        if (assignee.toLowerCase() === 'unassign' || assignee.toLowerCase() === 'none') {
+          assignedToId = null;
+        } else {
+          const projectId = issue.project || (projectIdentifier ? await resolveProjectId(projectIdentifier) : null);
+          if (!projectId) {
+            return createErrorResponse('Could not determine project ID for member lookup');
+          }
+
+          const members = await taigaService.getProjectMembers(projectId);
+          const member = members.find(m =>
+            m.full_name === assignee ||
+            m.user === parseInt(assignee) ||
+            m.email === assignee ||
+            m.user_email === assignee ||
+            m.full_name?.toLowerCase() === assignee.toLowerCase()
+          );
+
+          if (!member) {
+            const availableMembers = members.map(m =>
+              `- ${m.full_name} (${m.user_email || m.email}) - ID: ${m.user}`
+            ).join('\n');
+            return createErrorResponse(`User "${assignee}" not found in project. Available members:\n${availableMembers}`);
+          }
+
+          assignedToId = member.user;
+        }
+
+        updateData.assigned_to = assignedToId;
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        return createErrorResponse('No update fields provided. Provide subject, description, tags, or assignee.');
+      }
+
+      const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
+
+      const updateDetails = `Issue updated successfully
+
+Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
+Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
+Assigned to: ${updatedIssue.assigned_to ? (updatedIssue.assigned_to_extra_info?.full_name || updatedIssue.assigned_to_extra_info?.username || 'Unknown user') : 'Unassigned'}
+Tags: ${updatedIssue.tags && updatedIssue.tags.length > 0 ? updatedIssue.tags.join(', ') : 'None'}`;
+
+      return createSuccessResponse(updateDetails);
+    } catch (error) {
+      return createErrorResponse(`Failed to edit issue: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Delete issue tool
+ * Permanently deletes an issue
+ */
+export const deleteIssueTool = {
+  name: 'deleteIssue',
+  description: 'Permanently delete an issue. This action cannot be undone.',
+  schema: {
+    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
+  },
+
+  handler: async ({ issueIdentifier, projectIdentifier }) => {
+    try {
+      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      await taigaService.deleteIssue(issue.id);
+
+      return createSuccessResponse(`Issue deleted successfully
+
+Issue: #${issue.ref} - ${issue.subject}
+Project: ${getSafeValue(issue.project_extra_info?.name)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to delete issue: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Format a metadata list (statuses, types, priorities, severities)
+ */
+function formatMetadataList(items, kind, projectId) {
+  if (!items || items.length === 0) {
+    return createErrorResponse(`No ${kind} found for project #${projectId}`);
+  }
+  const list = items.map(item => `- ${item.name} (ID: ${item.id})`).join('\n');
+  return createSuccessResponse(`${kind} in project #${projectId}:\n\n${list}`);
+}
+
+/**
+ * List issue statuses tool
+ */
+export const listIssueStatusesTool = {
+  name: 'listIssueStatuses',
+  description: 'List the issue statuses available in a project, with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const statuses = await taigaService.getIssueStatuses(projectId);
+      return formatMetadataList(statuses, 'Issue statuses', projectId);
+    } catch (error) {
+      return createErrorResponse(`Failed to list issue statuses: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * List issue types tool
+ */
+export const listIssueTypesTool = {
+  name: 'listIssueTypes',
+  description: 'List the issue types available in a project (e.g., bug, task, enhancement), with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const types = await taigaService.getIssueTypes(projectId);
+      return formatMetadataList(types, 'Issue types', projectId);
+    } catch (error) {
+      return createErrorResponse(`Failed to list issue types: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * List issue priorities tool
+ */
+export const listIssuePrioritiesTool = {
+  name: 'listIssuePriorities',
+  description: 'List the issue priorities available in a project, with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const priorities = await taigaService.getIssuePriorities(projectId);
+      return formatMetadataList(priorities, 'Issue priorities', projectId);
+    } catch (error) {
+      return createErrorResponse(`Failed to list issue priorities: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * List issue severities tool
+ */
+export const listIssueSeveritiesTool = {
+  name: 'listIssueSeverities',
+  description: 'List the issue severities available in a project, with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const severities = await taigaService.getIssueSeverities(projectId);
+      return formatMetadataList(severities, 'Issue severities', projectId);
+    } catch (error) {
+      return createErrorResponse(`Failed to list issue severities: ${error.message}`);
+    }
+  }
+};

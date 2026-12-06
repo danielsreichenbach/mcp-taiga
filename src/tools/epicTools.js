@@ -289,3 +289,28 @@ export const unlinkStoryFromEpicTool = {
     }
   }
 };
+/**
+ * Delete Epic tool
+ * Permanently deletes an Epic
+ */
+export const deleteEpicTool = {
+  name: 'deleteEpic',
+  description: 'Permanently delete an Epic. This action cannot be undone.',
+  schema: {
+    epicId: z.number().describe('ID of the Epic to delete')
+  },
+
+  handler: async ({ epicId }) => {
+    try {
+      const epic = await taigaService.getEpic(epicId);
+      await taigaService.deleteEpic(epicId);
+
+      return createSuccessResponse(`Epic deleted successfully
+
+Epic: ${epic.subject} (ID: ${epic.id})
+Project: ${epic.project_extra_info?.name || 'Unknown'}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to delete Epic: ${error.message}`);
+    }
+  }
+};

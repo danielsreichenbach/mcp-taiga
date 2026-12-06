@@ -245,3 +245,69 @@ ${formatSprintIssues(issues)}`;
     }
   }
 };
+/**
+ * Edit milestone (sprint) tool
+ */
+export const editMilestoneTool = {
+  name: 'editMilestone',
+  description: 'Update a sprint\'s name, description, dates, or closed state. Only provided fields are changed.',
+  schema: {
+    milestoneId: z.number().describe('Sprint (milestone) ID'),
+    name: z.string().optional().describe('New sprint name'),
+    description: z.string().optional().describe('New description'),
+    estimatedStart: z.string().optional().describe('New estimated start date (YYYY-MM-DD)'),
+    estimatedFinish: z.string().optional().describe('New estimated finish date (YYYY-MM-DD)'),
+    closed: z.boolean().optional().describe('Set to true to close the sprint, false to reopen it')
+  },
+
+  handler: async ({ milestoneId, name, description, estimatedStart, estimatedFinish, closed }) => {
+    try {
+      const updateData = {};
+      if (name !== undefined) updateData.name = name;
+      if (description !== undefined) updateData.description = description;
+      if (estimatedStart !== undefined) updateData.estimated_start = estimatedStart;
+      if (estimatedFinish !== undefined) updateData.estimated_finish = estimatedFinish;
+      if (closed !== undefined) updateData.closed = closed;
+
+      if (Object.keys(updateData).length === 0) {
+        return createErrorResponse('No update fields provided. Provide name, description, estimatedStart, estimatedFinish, or closed.');
+      }
+
+      const updatedMilestone = await taigaService.editMilestone(milestoneId, updateData);
+
+      return createSuccessResponse(`Sprint updated successfully
+
+Sprint: ${updatedMilestone.name} (ID: ${updatedMilestone.id})
+Status: ${getStatusLabel(updatedMilestone.closed)}
+Estimated start: ${formatDate(updatedMilestone.estimated_start)}
+Estimated finish: ${formatDate(updatedMilestone.estimated_finish)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to update sprint: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Delete milestone (sprint) tool
+ */
+export const deleteMilestoneTool = {
+  name: 'deleteMilestone',
+  description: 'Permanently delete a sprint. This action cannot be undone.',
+  schema: {
+    milestoneId: z.number().describe('Sprint (milestone) ID')
+  },
+
+  handler: async ({ milestoneId }) => {
+    try {
+      const milestone = await taigaService.getMilestone(milestoneId);
+      await taigaService.deleteMilestone(milestoneId);
+
+      return createSuccessResponse(`Sprint deleted successfully
+
+Sprint: ${milestone.name} (ID: ${milestone.id})
+Project: ${getSafeValue(milestone.project_extra_info?.name)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to delete sprint: ${error.message}`);
+    }
+  }
+};

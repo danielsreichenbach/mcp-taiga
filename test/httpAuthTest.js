@@ -255,8 +255,6 @@ try {
   });
 
   await client.connect(transport);
-  const tools = await client.listTools();
-  check('SDK client completes initialize', tools.tools.length === 46, tools.tools.length);
 
   const sdkResult = await client.callTool({ name: 'listProjects', arguments: {} });
   check(

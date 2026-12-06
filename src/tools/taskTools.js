@@ -81,3 +81,173 @@ User Story: #${createdTask.user_story_extra_info?.ref} - ${createdTask.user_stor
     }
   }
 };
+/**
+ * List tasks tool
+ */
+export const listTasksTool = {
+  name: 'listTasks',
+  description: 'List all tasks in a project',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const tasks = await taigaService.listTasks(projectId);
+
+      if (!tasks || tasks.length === 0) {
+        return createSuccessResponse('No tasks found in this project.');
+      }
+
+      const taskList = tasks.map(task => {
+        const status = task.status_extra_info?.name || 'No status';
+        const assigned = task.assigned_users && task.assigned_users.length > 0 ? 'Assigned' : 'Unassigned';
+        return `- #${task.ref}: ${task.subject} (ID: ${task.id}, Status: ${status}, ${assigned})`;
+      }).join('\n');
+
+      return createSuccessResponse(`Tasks in project:\n\n${taskList}\n\nTotal: ${tasks.length} tasks`);
+    } catch (error) {
+      return createErrorResponse(`Failed to list tasks: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Get task tool
+ */
+export const getTaskTool = {
+  name: 'getTask',
+  description: 'Get detailed information about a task',
+  schema: {
+    taskId: z.number().describe('Task ID')
+  },
+
+  handler: async ({ taskId }) => {
+    try {
+      const task = await taigaService.getTask(taskId);
+
+      const assignedNames = task.assigned_users_extra_info
+        ?.map(u => u.full_name || u.username)
+        .join(', ') || 'Unassigned';
+
+      const taskDetails = `Task Details:
+
+ID: ${task.id}
+Reference: #${task.ref}
+Subject: ${getSafeValue(task.subject)}
+Description: ${getSafeValue(task.description) || 'No description'}
+Status: ${getSafeValue(task.status_extra_info?.name)}
+Assigned to: ${assignedNames}
+User Story: ${task.user_story ? `#${task.user_story}` : 'None'}
+Project: ${getSafeValue(task.project_extra_info?.name)}
+Created: ${new Date(task.created_date).toLocaleString()}
+Modified: ${new Date(task.modified_date).toLocaleString()}`;
+
+      return createSuccessResponse(taskDetails);
+    } catch (error) {
+      return createErrorResponse(`Failed to get task: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Edit task tool
+ */
+export const editTaskTool = {
+  name: 'editTask',
+  description: 'Update a task\'s subject, description, or status. Only provided fields are changed.',
+  schema: {
+    taskId: z.number().describe('Task ID'),
+    subject: z.string().optional().describe('New subject'),
+    description: z.string().optional().describe('New description'),
+    status: z.string().optional().describe('New status name (e.g., "Done"). Use listTaskStatuses to see available statuses.')
+  },
+
+  handler: async ({ taskId, subject, description, status }) => {
+    try {
+      const task = await taigaService.getTask(taskId);
+
+      const updateData = {};
+      if (subject !== undefined) updateData.subject = subject;
+      if (description !== undefined) updateData.description = description;
+
+      if (status !== undefined) {
+        const statuses = await taigaService.getTaskStatuses(task.project);
+        const statusId = findIdByName(statuses, status);
+
+        if (!statusId) {
+          const availableStatuses = statuses.map(s => `- ${s.name} (ID: ${s.id})`).join('\n');
+          return createErrorResponse(`Invalid status name: "${status}". Available statuses:\n${availableStatuses}`);
+        }
+
+        updateData.status = statusId;
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        return createErrorResponse('No update fields provided. Provide subject, description, or status.');
+      }
+
+      const updatedTask = await taigaService.editTask(taskId, updateData);
+
+      return createSuccessResponse(`Task updated successfully
+
+Task: #${updatedTask.ref} - ${updatedTask.subject}
+Status: ${getSafeValue(updatedTask.status_extra_info?.name)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to edit task: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Delete task tool
+ */
+export const deleteTaskTool = {
+  name: 'deleteTask',
+  description: 'Permanently delete a task. This action cannot be undone.',
+  schema: {
+    taskId: z.number().describe('Task ID')
+  },
+
+  handler: async ({ taskId }) => {
+    try {
+      const task = await taigaService.getTask(taskId);
+      await taigaService.deleteTask(taskId);
+
+      return createSuccessResponse(`Task deleted successfully
+
+Task: #${task.ref} - ${task.subject}
+Project: ${getSafeValue(task.project_extra_info?.name)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to delete task: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * List task statuses tool
+ */
+export const listTaskStatusesTool = {
+  name: 'listTaskStatuses',
+  description: 'List the task statuses available in a project, with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const statuses = await taigaService.getTaskStatuses(projectId);
+
+      if (!statuses || statuses.length === 0) {
+        return createErrorResponse(`No task statuses found for project #${projectId}`);
+      }
+
+      const list = statuses.map(s => `- ${s.name} (ID: ${s.id})`).join('\n');
+      return createSuccessResponse(`Task statuses in project #${projectId}:\n\n${list}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to list task statuses: ${error.message}`);
+    }
+  }
+};

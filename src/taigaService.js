@@ -170,6 +170,21 @@ export class TaigaService {
   }
 
   /**
+   * Delete a user story
+   * @param {number} userStoryId - User story ID
+   * @returns {Promise<void>}
+   */
+  async deleteUserStory(userStoryId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
+    } catch (error) {
+      console.error('Failed to delete user story:', error.message);
+      throw new Error('Failed to delete user story in Taiga');
+    }
+  }
+
+  /**
    * Get user story statuses for a project
    * @param {string} projectId - Project ID
    * @returns {Promise<Array>} - List of user story statuses
@@ -221,6 +236,89 @@ export class TaigaService {
     } catch (error) {
       console.error('Failed to create task:', error.message);
       throw new Error(ERROR_MESSAGES.FAILED_TO_CREATE_TASK);
+    }
+  }
+
+  /**
+   * List tasks for a project
+   * @param {string} projectId - Project ID
+   * @returns {Promise<Array>} - List of tasks
+   */
+  async listTasks(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+
+      // Fetch all tasks with pagination support
+      const fetchPage = async (params) => {
+        return await client.get(API_ENDPOINTS.TASKS, {
+          params: {
+            project: projectId,
+            ...params
+          }
+        });
+      };
+
+      const allTasks = await fetchAllPaginated(fetchPage);
+      return allTasks;
+    } catch (error) {
+      console.error('Failed to list tasks:', error.message);
+      throw new Error('Failed to list tasks in Taiga');
+    }
+  }
+
+  /**
+   * Get a single task
+   * @param {number} taskId - Task ID
+   * @returns {Promise<Object>} - Task object
+   */
+  async getTask(taskId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.TASKS}/${taskId}`);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to get task:', error.message);
+      throw new Error('Failed to get task from Taiga');
+    }
+  }
+
+  /**
+   * Update a task
+   * @param {number} taskId - Task ID
+   * @param {Object} updateData - Data to update
+   * @returns {Promise<Object>} - Updated task
+   */
+  async editTask(taskId, updateData) {
+    try {
+      const client = await createAuthenticatedClient();
+
+      // Get current task to get version for update
+      const currentTask = await this.getTask(taskId);
+      const dataWithVersion = {
+        ...updateData,
+        version: currentTask.version
+      };
+
+      const response = await client.patch(`${API_ENDPOINTS.TASKS}/${taskId}`, dataWithVersion);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to update task:', error.message);
+      throw new Error('Failed to update task in Taiga');
+    }
+  }
+
+  /**
+   * Delete a task
+   * @param {number} taskId - Task ID
+   * @returns {Promise<void>}
+   */
+  async deleteTask(taskId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.TASKS}/${taskId}`);
+    } catch (error) {
+      console.error('Failed to delete task:', error.message);
+      throw new Error('Failed to delete task in Taiga');
     }
   }
 
@@ -410,6 +508,21 @@ export class TaigaService {
   }
 
   /**
+   * Delete an issue
+   * @param {number} issueId - Issue ID
+   * @returns {Promise<void>}
+   */
+  async deleteIssue(issueId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.ISSUES}/${issueId}`);
+    } catch (error) {
+      console.error('Failed to delete issue:', error.message);
+      throw new Error('Failed to delete issue in Taiga');
+    }
+  }
+
+  /**
    * List milestones (sprints) for a project
    * @param {string} projectId - Project ID
    * @returns {Promise<Array>} - List of milestones
@@ -551,6 +664,46 @@ export class TaigaService {
     } catch (error) {
       console.error('Failed to create milestone:', error.message);
       throw new Error('Failed to create milestone in Taiga');
+    }
+  }
+
+  /**
+   * Update a milestone (sprint)
+   * @param {number} milestoneId - Milestone ID
+   * @param {Object} updateData - Data to update
+   * @returns {Promise<Object>} - Updated milestone
+   */
+  async editMilestone(milestoneId, updateData) {
+    try {
+      const client = await createAuthenticatedClient();
+
+      // Get current milestone to get version for update
+      const currentMilestone = await this.getMilestone(milestoneId);
+      const dataWithVersion = {
+        ...updateData,
+        version: currentMilestone.version
+      };
+
+      const response = await client.patch(`${API_ENDPOINTS.MILESTONES}/${milestoneId}`, dataWithVersion);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to update milestone:', error.message);
+      throw new Error('Failed to update milestone in Taiga');
+    }
+  }
+
+  /**
+   * Delete a milestone (sprint)
+   * @param {number} milestoneId - Milestone ID
+   * @returns {Promise<void>}
+   */
+  async deleteMilestone(milestoneId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.MILESTONES}/${milestoneId}`);
+    } catch (error) {
+      console.error('Failed to delete milestone:', error.message);
+      throw new Error('Failed to delete milestone in Taiga');
     }
   }
 
@@ -1112,6 +1265,21 @@ export class TaigaService {
     } catch (error) {
       console.error('Failed to update epic:', error.message);
       throw new Error('Failed to update epic in Taiga');
+    }
+  }
+
+  /**
+   * Delete an Epic
+   * @param {number} epicId - Epic ID
+   * @returns {Promise<void>}
+   */
+  async deleteEpic(epicId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.EPICS}/${epicId}`);
+    } catch (error) {
+      console.error('Failed to delete epic:', error.message);
+      throw new Error('Failed to delete epic in Taiga');
     }
   }
 

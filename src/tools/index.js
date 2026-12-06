@@ -5,16 +5,16 @@
 
 // Import all tool modules
 import { authenticateTool } from './authTools.js';
-import { listProjectsTool, getProjectTool } from './projectTools.js';
-import { listUserStoriesTool, getUserStoryTool, createUserStoryTool, assignUserStoryToSprintTool, updateUserStoryStatusTool } from './userStoryTools.js';
-import { createTaskTool } from './taskTools.js';
-import { listIssuesTool, getIssueTool, createIssueTool, addIssueToSprintTool, assignIssueTool, updateIssueStatusTool } from './issueTools.js';
-import { listSprintsTool, getSprintStatsTool, createSprintTool, getIssuesBySprintTool, getMilestoneTool } from './sprintTools.js';
+import { listProjectsTool, getProjectTool, listProjectMembersTool } from './projectTools.js';
+import { listUserStoriesTool, getUserStoryTool, createUserStoryTool, assignUserStoryToSprintTool, updateUserStoryStatusTool, updateUserStoryTool, deleteUserStoryTool, listUserStoryStatusesTool } from './userStoryTools.js';
+import { createTaskTool, listTasksTool, getTaskTool, editTaskTool, deleteTaskTool, listTaskStatusesTool } from './taskTools.js';
+import { listIssuesTool, getIssueTool, createIssueTool, addIssueToSprintTool, assignIssueTool, updateIssueStatusTool, editIssueTool, deleteIssueTool, listIssueStatusesTool, listIssueTypesTool, listIssuePrioritiesTool, listIssueSeveritiesTool } from './issueTools.js';
+import { listSprintsTool, getSprintStatsTool, createSprintTool, getIssuesBySprintTool, getMilestoneTool, editMilestoneTool, deleteMilestoneTool } from './sprintTools.js';
 import { batchCreateIssuesTool, batchCreateUserStoriesTool, batchCreateTasksTool } from './batchTools.js';
 import { advancedSearchTool, queryHelpTool, validateQueryTool } from './advancedSearchTools.js';
 import { addCommentTool, listCommentsTool, editCommentTool, deleteCommentTool } from './commentTools.js';
 import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, deleteAttachmentTool } from './attachmentTools.js';
-import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool } from './epicTools.js';
+import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool, deleteEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
 import { runWithAuthInfo } from '../auth/context.js';
 
@@ -31,7 +31,8 @@ export const toolRegistry = {
   // Project management tools
   projects: [
     listProjectsTool,
-    getProjectTool
+    getProjectTool,
+    listProjectMembersTool
   ],
   
   // User story tools
@@ -40,12 +41,20 @@ export const toolRegistry = {
     getUserStoryTool,
     createUserStoryTool,
     assignUserStoryToSprintTool,
-    updateUserStoryStatusTool
+    updateUserStoryStatusTool,
+    updateUserStoryTool,
+    deleteUserStoryTool,
+    listUserStoryStatusesTool
   ],
   
   // Task tools
   tasks: [
-    createTaskTool
+    createTaskTool,
+    listTasksTool,
+    getTaskTool,
+    editTaskTool,
+    deleteTaskTool,
+    listTaskStatusesTool
   ],
   
   // Issue tools
@@ -55,7 +64,13 @@ export const toolRegistry = {
     createIssueTool,
     addIssueToSprintTool,
     assignIssueTool,
-    updateIssueStatusTool
+    updateIssueStatusTool,
+    editIssueTool,
+    deleteIssueTool,
+    listIssueStatusesTool,
+    listIssueTypesTool,
+    listIssuePrioritiesTool,
+    listIssueSeveritiesTool
   ],
   
   // Sprint (milestone) tools
@@ -64,7 +79,9 @@ export const toolRegistry = {
     getSprintStatsTool,
     createSprintTool,
     getIssuesBySprintTool,
-    getMilestoneTool
+    getMilestoneTool,
+    editMilestoneTool,
+    deleteMilestoneTool
   ],
   
   // Batch operation tools
@@ -104,7 +121,8 @@ export const toolRegistry = {
     getEpicTool,
     updateEpicTool,
     linkStoryToEpicTool,
-    unlinkStoryFromEpicTool
+    unlinkStoryFromEpicTool,
+    deleteEpicTool
   ],
   
   // Wiki management tools

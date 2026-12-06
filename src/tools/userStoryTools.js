@@ -203,3 +203,94 @@ User Story Details:
     }
   }
 };
+/**
+ * Update user story tool
+ */
+export const updateUserStoryTool = {
+  name: 'updateUserStory',
+  description: 'Update a user story\'s subject, description, tags, or points. Only provided fields are changed.',
+  schema: {
+    userStoryId: z.number().describe('User story ID'),
+    subject: z.string().optional().describe('New subject'),
+    description: z.string().optional().describe('New description'),
+    tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
+    points: z.number().optional().describe('New story points estimate')
+  },
+
+  handler: async ({ userStoryId, subject, description, tags, points }) => {
+    try {
+      const updateData = {};
+      if (subject !== undefined) updateData.subject = subject;
+      if (description !== undefined) updateData.description = description;
+      if (tags !== undefined) updateData.tags = tags;
+      if (points !== undefined) updateData.points = points;
+
+      if (Object.keys(updateData).length === 0) {
+        return createErrorResponse('No update fields provided. Provide subject, description, tags, or points.');
+      }
+
+      const updatedStory = await taigaService.updateUserStory(userStoryId, updateData);
+
+      return createSuccessResponse(`User story updated successfully
+
+User Story: #${updatedStory.ref} - ${updatedStory.subject}
+Status: ${getSafeValue(updatedStory.status_extra_info?.name)}
+Points: ${updatedStory.points ?? 'None'}
+Tags: ${updatedStory.tags && updatedStory.tags.length > 0 ? updatedStory.tags.join(', ') : 'None'}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to update user story: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * Delete user story tool
+ */
+export const deleteUserStoryTool = {
+  name: 'deleteUserStory',
+  description: 'Permanently delete a user story. This action cannot be undone.',
+  schema: {
+    userStoryId: z.number().describe('User story ID')
+  },
+
+  handler: async ({ userStoryId }) => {
+    try {
+      const story = await taigaService.getUserStory(userStoryId);
+      await taigaService.deleteUserStory(userStoryId);
+
+      return createSuccessResponse(`User story deleted successfully
+
+User Story: #${story.ref} - ${story.subject}
+Project: ${getSafeValue(story.project_extra_info?.name)}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to delete user story: ${error.message}`);
+    }
+  }
+};
+
+/**
+ * List user story statuses tool
+ */
+export const listUserStoryStatusesTool = {
+  name: 'listUserStoryStatuses',
+  description: 'List the user story statuses available in a project, with their IDs',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const statuses = await taigaService.getUserStoryStatuses(projectId);
+
+      if (!statuses || statuses.length === 0) {
+        return createErrorResponse(`No user story statuses found for project #${projectId}`);
+      }
+
+      const list = statuses.map(s => `- ${s.name} (ID: ${s.id})`).join('\n');
+      return createSuccessResponse(`User story statuses in project #${projectId}:\n\n${list}`);
+    } catch (error) {
+      return createErrorResponse(`Failed to list user story statuses: ${error.message}`);
+    }
+  }
+};

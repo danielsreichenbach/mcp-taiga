@@ -10,7 +10,8 @@ import {
   formatDateTime,
   createErrorResponse,
   createSuccessResponse,
-  getSafeValue
+  getSafeValue,
+  resolveProjectId
 } from '../utils.js';
 
 const taigaService = new TaigaService();
@@ -74,6 +75,35 @@ Total Members: ${project.total_memberships}`;
       return createSuccessResponse(projectDetails);
     } catch (error) {
       return createErrorResponse(`Failed to get project details: ${error.message}`);
+    }
+  }
+};
+/**
+ * Tool to list project members
+ */
+export const listProjectMembersTool = {
+  name: 'listProjectMembers',
+  description: 'List the members of a project with their user IDs, useful for assigning issues or user stories',
+  schema: {
+    projectIdentifier: z.string().describe('Project ID or slug')
+  },
+
+  handler: async ({ projectIdentifier }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const members = await taigaService.getProjectMembers(projectId);
+
+      if (!members || members.length === 0) {
+        return createErrorResponse(`No members found for project #${projectId}`);
+      }
+
+      const memberList = members.map(m =>
+        `- ${getSafeValue(m.full_name)} (${m.user_email || m.email || 'no email'}) - User ID: ${m.user}, Role ID: ${m.role}`
+      ).join('\n');
+
+      return createSuccessResponse(`Members of project #${projectId}:\n\n${memberList}\n\nTotal: ${members.length} members`);
+    } catch (error) {
+      return createErrorResponse(`Failed to list project members: ${error.message}`);
     }
   }
 };

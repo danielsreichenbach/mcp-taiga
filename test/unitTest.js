@@ -7,6 +7,11 @@
 import { TaigaService } from '../src/taigaService.js';
 import { API_ENDPOINTS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../src/constants.js';
 import { formatDate, createSuccessResponse, createErrorResponse } from '../src/utils.js';
+import {
+  decodeJwtExpiry,
+  getAuthMode,
+  isAuthConfigured
+} from '../src/taigaAuth.js';
 
 class UnitTestRunner {
   constructor() {
@@ -127,6 +132,77 @@ class UnitTestRunner {
       this.assert(validResponse.content.length > 0, 'Content should not be empty');
       this.assert(validResponse.content[0].type, 'Content items should have type');
       this.assert(validResponse.content[0].text, 'Content items should have text');
+    });
+
+    // Test Authentication Modes
+    await this.test('JWT expiry decoding', async () => {
+      const payload = Buffer.from(JSON.stringify({ exp: 1700000000 })).toString('base64url');
+      const token = `header.${payload}.signature`;
+      this.assert(
+        decodeJwtExpiry(token) === 1700000000000,
+        'Should decode exp claim to milliseconds'
+      );
+      this.assert(decodeJwtExpiry('not-a-jwt') === null, 'Should return null for opaque tokens');
+      this.assert(decodeJwtExpiry(null) === null, 'Should return null for empty input');
+    });
+
+    await this.test('Auth mode resolution', async () => {
+      const saved = {};
+      const keys = [
+        'TAIGA_AUTH_MODE',
+        'TAIGA_AUTH_TOKEN',
+        'TAIGA_OIDC_ACCESS_TOKEN',
+        'TAIGA_OIDC_TOKEN_URL',
+        'TAIGA_OIDC_ISSUER'
+      ];
+      for (const key of keys) {
+        saved[key] = process.env[key];
+        delete process.env[key];
+      }
+
+      try {
+        this.assert(getAuthMode() === 'normal', 'Default should be normal login');
+
+        process.env.TAIGA_OIDC_ISSUER = 'https://sso.example.com/realms/taiga';
+        this.assert(getAuthMode() === 'oidc', 'Should detect OIDC password mode');
+
+        process.env.TAIGA_OIDC_ACCESS_TOKEN = 'kc-token';
+        this.assert(getAuthMode() === 'oidc-token', 'Static access token wins over password mode');
+
+        process.env.TAIGA_AUTH_TOKEN = 'taiga-token';
+        this.assert(getAuthMode() === 'token', 'Static Taiga token wins over OIDC');
+
+        process.env.TAIGA_AUTH_MODE = 'normal';
+        this.assert(getAuthMode() === 'normal', 'Explicit mode overrides auto detection');
+      } finally {
+        for (const key of keys) {
+          if (saved[key] === undefined) {
+            delete process.env[key];
+          } else {
+            process.env[key] = saved[key];
+          }
+        }
+      }
+    });
+
+    await this.test('Auth configuration detection', async () => {
+      const savedToken = process.env.TAIGA_AUTH_TOKEN;
+      const savedMode = process.env.TAIGA_AUTH_MODE;
+
+      try {
+        process.env.TAIGA_AUTH_MODE = 'token';
+        process.env.TAIGA_AUTH_TOKEN = 'token-value';
+        this.assert(isAuthConfigured() === true, 'Static token should count as configured');
+
+        delete process.env.TAIGA_AUTH_TOKEN;
+        this.assert(isAuthConfigured() === false, 'Missing static token should not be configured');
+      } finally {
+        if (savedToken === undefined) delete process.env.TAIGA_AUTH_TOKEN;
+        else process.env.TAIGA_AUTH_TOKEN = savedToken;
+
+        if (savedMode === undefined) delete process.env.TAIGA_AUTH_MODE;
+        else process.env.TAIGA_AUTH_MODE = savedMode;
+      }
     });
 
     // Print results

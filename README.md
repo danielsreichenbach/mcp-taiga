@@ -75,7 +75,7 @@ A powerful **Model Context Protocol (MCP)** server that enables natural language
 ## 🛠️ Installation & Setup
 
 ### Prerequisites
-- **Node.js** (v14 or higher) - [Download here](https://nodejs.org)
+- **Node.js** (v18 or higher) - [Download here](https://nodejs.org)
 - **Taiga account** with API access
 
 ### Option 1: NPX (Recommended)
@@ -189,6 +189,64 @@ For self-hosted Taiga instances:
   }
 }
 ```
+
+### Authentication
+
+This server uses the MCP **stdio** transport. The MCP specification says stdio
+servers take credentials from the environment. The MCP OAuth 2.1 flow applies
+to HTTP-based transports. This server does not use MCP OAuth.
+
+Four authentication modes are supported:
+
+| Mode | Use when | Main variables |
+|------|----------|----------------|
+| `normal` | Local Taiga account | `TAIGA_USERNAME`, `TAIGA_PASSWORD` |
+| `oidc` | Keycloak with Direct Access Grants | `TAIGA_USERNAME`, `TAIGA_PASSWORD`, `TAIGA_OIDC_CLIENT_ID`, `TAIGA_OIDC_ISSUER` |
+| `oidc-token` | MFA is on, or Direct Access Grants are off | `TAIGA_OIDC_ACCESS_TOKEN` |
+| `token` | You already have a Taiga auth token | `TAIGA_AUTH_TOKEN` |
+
+`TAIGA_AUTH_MODE` selects the mode. The default is `auto`.
+
+For OIDC, the server gets a Keycloak access token. It sends the token to
+Taiga's `openid` login type, which is provided by
+[taiga-contrib-openid-auth](https://github.com/robrotheram/taiga-contrib-openid-auth).
+Taiga returns a normal auth token. The server does not pass the Keycloak token
+to the Taiga API.
+
+Example for an OIDC instance:
+
+```json
+{
+  "mcpServers": {
+    "taiga-mcp": {
+      "command": "npx",
+      "args": ["-y", "taiga-mcp-server"],
+      "env": {
+        "TAIGA_API_URL": "https://taiga.example.com/api/v1",
+        "TAIGA_AUTH_MODE": "oidc",
+        "TAIGA_USERNAME": "your-keycloak-username",
+        "TAIGA_PASSWORD": "your-keycloak-password",
+        "TAIGA_OIDC_CLIENT_ID": "taiga",
+        "TAIGA_OIDC_CLIENT_SECRET": "your-client-secret",
+        "TAIGA_OIDC_ISSUER": "https://sso.example.com/realms/your-realm",
+        "TAIGA_OIDC_SCOPE": "openid email"
+      }
+    }
+  }
+}
+```
+
+Taiga backend requirements:
+
+- `taiga-contrib-openid-auth` must be installed and enabled.
+- `PUBLIC_REGISTER_ENABLED` must be `True`. Alternatively, the user must exist
+  in Taiga with the same email address.
+- The Keycloak client must have Direct Access Grants enabled for mode `oidc`.
+- The scope must include `email`. Taiga matches users by email.
+
+The full variable reference, Keycloak setup, client configurations for Claude
+Desktop, Claude Code, OpenCode, and Docker, verification steps, and
+troubleshooting are in **[AUTHENTICATION.md](AUTHENTICATION.md)**.
 
 ## 🎯 Usage Examples
 
@@ -389,7 +447,7 @@ The system supports two upload methods optimized for different use cases:
 ### 🔐 Authentication (1 tool)
 | Tool | Description |
 |------|-------------|
-| `authenticate` | Authenticate with Taiga API |
+| `authenticate` | Authenticate with the Taiga API. Accepts username and password, or a Keycloak `accessToken` for OIDC instances. |
 
 ### 📁 Project Management (2 tools)
 | Tool | Description |

@@ -1,4 +1,4 @@
-import { createAuthenticatedClient, getAuthToken } from './taigaAuth.js';
+import { createAuthenticatedClient, getAuthToken, isAuthConfigured } from './taigaAuth.js';
 import { API_ENDPOINTS, ERROR_MESSAGES } from './constants.js';
 import { fetchAllPaginated } from './pagination.js';
 
@@ -12,10 +12,7 @@ export class TaigaService {
    */
   isAuthenticated() {
     try {
-      // Check if we have the required environment variables
-      const username = process.env.TAIGA_USERNAME;
-      const password = process.env.TAIGA_PASSWORD;
-      return !!(username && password);
+      return isAuthConfigured();
     } catch (error) {
       return false;
     }

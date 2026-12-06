@@ -21,7 +21,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import dotenv from 'dotenv';
 import { TaigaService } from './taigaService.js';
-import { authenticate } from './taigaAuth.js';
+import { getAuthToken, isAuthConfigured, describeAuthMode } from './taigaAuth.js';
 import { SERVER_INFO, RESOURCE_URIS } from './constants.js';
 import { registerAllTools } from './tools/index.js';
 import path from 'path';
@@ -72,9 +72,9 @@ You can perform the following actions:
 
 The server connects to the Taiga API at ${process.env.TAIGA_API_URL || 'https://api.taiga.io/api/v1'}.
 
-The server will automatically authenticate with Taiga using the configured credentials (${process.env.TAIGA_USERNAME ? 'Username configured' : 'Username not configured'}, ${process.env.TAIGA_PASSWORD ? 'Password configured' : 'Password not configured'}).
+The server authenticates using: ${describeAuthMode()}.
 
-You can also use the 'authenticate' tool to manually authenticate or use different credentials.
+You can also use the 'authenticate' tool to manually authenticate or use different credentials. It accepts username/password (local Taiga account or OIDC password grant) or a Keycloak access token for OIDC installations.
 
         `,
       },
@@ -117,9 +117,9 @@ ${projects.map(p => `- ${p.name} (ID: ${p.id}, Slug: ${p.slug})`).join('\n')}
 registerAllTools(server);
 
 // Pre-authenticate if credentials are available (optional initialization)
-if (process.env.TAIGA_USERNAME && process.env.TAIGA_PASSWORD) {
+if (isAuthConfigured()) {
   try {
-    await authenticate(process.env.TAIGA_USERNAME, process.env.TAIGA_PASSWORD);
+    await getAuthToken();
   } catch (error) {
     // Ignore pre-auth errors, will retry when needed
   }

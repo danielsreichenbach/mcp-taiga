@@ -17,13 +17,10 @@
  * Licensed under the ISC License
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import dotenv from 'dotenv';
-import { TaigaService } from './taigaService.js';
-import { getAuthToken, isAuthConfigured, describeAuthMode } from './taigaAuth.js';
-import { SERVER_INFO, RESOURCE_URIS } from './constants.js';
-import { registerAllTools } from './tools/index.js';
+import { createMcpServer } from './server.js';
+import { getAuthToken, isAuthConfigured } from './taigaAuth.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -34,97 +31,40 @@ const __dirname = path.dirname(__filename);
 // Load environment variables from the project root
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-// Create a new MCP server
-const server = new McpServer({
-  name: SERVER_INFO.name,
-  version: SERVER_INFO.version,
-});
+const transportMode = (process.env.MCP_TRANSPORT || 'stdio').toLowerCase();
 
-// Create Taiga service instance
-const taigaService = new TaigaService();
+if (transportMode === 'http') {
+  const { startHttpServer } = await import('./http.js');
+  let httpServer;
 
-// Add resources for documentation and context
-server.resource(
-  'taiga-api-docs',
-  RESOURCE_URIS.API_DOCS,
-  async (uri) => ({
-    contents: [
-      {
-        uri: uri.href,
-        text: `Taiga API Documentation
+  try {
+    ({ server: httpServer } = await startHttpServer());
+  } catch (error) {
+    console.error(`Failed to start HTTP server: ${error.message}`);
+    process.exit(1);
+  }
 
-This MCP server allows you to interact with Taiga using natural language.
-You can perform the following actions:
+  const shutdown = () => {
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+} else if (transportMode === 'stdio') {
+  const server = createMcpServer();
 
-1. List your projects
-2. Create user stories within a project
-3. List user stories in a project
-4. Create tasks within a user story
-5. List tasks in a user story
-6. Create issues in a project
-7. List issues in a project
-8. List sprints (milestones) in a project
-9. Get sprint details and statistics
-10. Create new sprints
-11. Get single issue details (including sprint info)
-12. Get issues by sprint
-13. Authenticate with Taiga
-
-The server connects to the Taiga API at ${process.env.TAIGA_API_URL || 'https://api.taiga.io/api/v1'}.
-
-The server authenticates using: ${describeAuthMode()}.
-
-You can also use the 'authenticate' tool to manually authenticate or use different credentials. It accepts username/password (local Taiga account or OIDC password grant) or a Keycloak access token for OIDC installations.
-
-        `,
-      },
-    ],
-  })
-);
-
-// Add resource for projects
-server.resource(
-  'projects',
-  RESOURCE_URIS.PROJECTS,
-  async (uri) => {
+  // Pre-authenticate if credentials are available (optional initialization)
+  if (isAuthConfigured()) {
     try {
-      const projects = await taigaService.listProjects();
-      return {
-        contents: [
-          {
-            uri: uri.href,
-            text: `Your Taiga Projects:
-
-${projects.map(p => `- ${p.name} (ID: ${p.id}, Slug: ${p.slug})`).join('\n')}
-            `,
-          },
-        ],
-      };
+      await getAuthToken();
     } catch (error) {
-      return {
-        contents: [
-          {
-            uri: uri.href,
-            text: `Error fetching projects: ${error.message}`,
-          },
-        ],
-      };
+      // Ignore pre-auth errors, will retry when needed
     }
   }
-);
 
-// Register all MCP tools from modules
-registerAllTools(server);
-
-// Pre-authenticate if credentials are available (optional initialization)
-if (isAuthConfigured()) {
-  try {
-    await getAuthToken();
-  } catch (error) {
-    // Ignore pre-auth errors, will retry when needed
-  }
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+} else {
+  console.error(`Unsupported MCP_TRANSPORT "${transportMode}". Use stdio or http.`);
+  process.exit(1);
 }
-
-// Start the server
-const transport = new StdioServerTransport();
-await server.connect(transport);

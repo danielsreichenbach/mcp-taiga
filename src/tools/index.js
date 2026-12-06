@@ -16,6 +16,7 @@ import { addCommentTool, listCommentsTool, editCommentTool, deleteCommentTool } 
 import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, deleteAttachmentTool } from './attachmentTools.js';
 import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
+import { runWithAuthInfo } from '../auth/context.js';
 
 /**
  * Registry of all available MCP tools
@@ -146,7 +147,9 @@ export function getToolsByCategory(category) {
  * @param {Object} tool - Tool definition
  */
 export function registerTool(server, tool) {
-  server.tool(tool.name, tool.schema, tool.handler);
+  server.tool(tool.name, tool.schema, (args, extra) => {
+    return runWithAuthInfo(extra?.authInfo, () => tool.handler(args, extra));
+  });
 }
 
 /**
@@ -160,5 +163,7 @@ export function registerAllTools(server) {
     registerTool(server, tool);
   });
   
-  console.error(`Registered ${tools.length} MCP tools across ${Object.keys(toolRegistry).length} categories`);
+  if (process.env.MCP_TRANSPORT !== 'http') {
+    console.error(`Registered ${tools.length} MCP tools across ${Object.keys(toolRegistry).length} categories`);
+  }
 }

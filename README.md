@@ -10,6 +10,12 @@ A powerful **Model Context Protocol (MCP)** server that enables natural language
 
 ## ✨ Features
 
+### 🔐 Authentication and Deployment
+- **Local and OIDC**: Taiga password, Keycloak Direct Access Grants, or a static token for stdio
+- **Remote HTTP with MCP OAuth**: Streamable HTTP, per-user Keycloak JWTs, JWKS validation, and per-user Taiga token exchange
+- **Keycloak Audience Checks**: Reject tokens that were not issued for the MCP server
+- **Standards-Based Discovery**: Protected resource metadata and authorization server metadata
+
 ### 📊 Complete Project Management
 - **Projects**: List and view project details
 - **Sprints**: Create, list, and track sprint progress with detailed statistics
@@ -114,8 +120,19 @@ docker run --rm -i \
   -e TAIGA_PASSWORD=your_password \
   taiga-mcp-server
 
-# Using docker-compose
+# Streamable HTTP with MCP OAuth
+docker run --rm -p 3000:3000 \
+  -e MCP_TRANSPORT=http \
+  -e MCP_HTTP_HOST=0.0.0.0 \
+  -e MCP_HTTP_PORT=3000 \
+  --env-file .env \
+  taiga-mcp-server
+
+# Using docker-compose (stdio)
 docker-compose up --build
+
+# Using docker-compose (HTTP profile)
+docker-compose --profile http up --build
 ```
 
 ## ⚙️ Configuration
@@ -192,11 +209,15 @@ For self-hosted Taiga instances:
 
 ### Authentication
 
-This server uses the MCP **stdio** transport. The MCP specification says stdio
-servers take credentials from the environment. The MCP OAuth 2.1 flow applies
-to HTTP-based transports. This server does not use MCP OAuth.
+The server supports two transports.
 
-Four authentication modes are supported:
+- **stdio** (default): the MCP client starts the server. Credentials come from the environment. The MCP specification says stdio servers use this method.
+- **Streamable HTTP**: the server runs as a remote service. It acts as an MCP OAuth 2.1 resource server. Keycloak authenticates the client, and the server exchanges each user's token for a Taiga token.
+
+The modes below apply to stdio. For HTTP, use MCP OAuth and set
+`MCP_TRANSPORT=http`.
+
+Four stdio authentication modes are supported:
 
 | Mode | Use when | Main variables |
 |------|----------|----------------|
@@ -243,6 +264,23 @@ Taiga backend requirements:
   in Taiga with the same email address.
 - The Keycloak client must have Direct Access Grants enabled for mode `oidc`.
 - The scope must include `email`. Taiga matches users by email.
+
+#### Remote HTTP with MCP OAuth
+
+```bash
+MCP_TRANSPORT=http \
+MCP_HTTP_HOST=127.0.0.1 \
+MCP_HTTP_PORT=3000 \
+MCP_PUBLIC_URL=https://mcp.example.com/mcp \
+TAIGA_API_URL=https://taiga.example.com/api/v1 \
+TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm \
+TAIGA_MCP_AUDIENCE=https://mcp.example.com/mcp \
+node src/index.js
+```
+
+The server publishes `/.well-known/oauth-protected-resource/mcp` and validates
+Keycloak JWTs. Each user gets a separate Taiga token. Add an audience mapper in
+Keycloak so the token `aud` contains `TAIGA_MCP_AUDIENCE`.
 
 The full variable reference, Keycloak setup, client configurations for Claude
 Desktop, Claude Code, OpenCode, and Docker, verification steps, and

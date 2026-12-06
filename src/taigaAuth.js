@@ -1,10 +1,14 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
+import { getAuthInfo } from './auth/context.js';
 
 dotenv.config();
 
 // Taiga API configuration
-const TAIGA_API_URL = process.env.TAIGA_API_URL || 'https://api.taiga.io/api/v1';
+function getTaigaApiUrl() {
+  const url = process.env.TAIGA_API_URL || 'https://api.taiga.io/api/v1';
+  return url.replace(/\/+$/, '');
+}
 
 // Refresh a token shortly before it expires instead of waiting for a 401
 const TOKEN_SAFETY_MS = 60 * 1000;
@@ -21,6 +25,18 @@ let oidcRefreshToken = null;
 let oidcTokenUser = null;
 let oidcTokenEndpoint = null;
 let activeMode = null;
+
+// Per-user Taiga tokens for HTTP requests. Keyed by issuer + subject.
+const USER_TOKEN_CACHE_MS = (() => {
+  const seconds = Number.parseInt(
+    process.env.TAIGA_MCP_TOKEN_CACHE_SECONDS || '300',
+    10
+  );
+  return (Number.isFinite(seconds) && seconds > 0 ? seconds : 300) * 1000;
+})();
+const USER_TOKEN_TTL_CAP_MS = 60 * 60 * 1000;
+const userTokens = new Map();
+const userTokenRequests = new Map();
 
 /**
  * Read the `exp` claim from a JWT without verifying the signature.
@@ -76,6 +92,8 @@ export function getAuthMode() {
  * @returns {boolean}
  */
 export function isAuthConfigured() {
+  if (getAuthInfo()?.token) return true;
+
   switch (getAuthMode()) {
     case 'token':
       return Boolean(process.env.TAIGA_AUTH_TOKEN);
@@ -175,7 +193,7 @@ function storeTaigaAuth(data, mode) {
 }
 
 async function postTaigaAuth(payload) {
-  const response = await axios.post(`${TAIGA_API_URL}/auth`, payload);
+  const response = await axios.post(`${getTaigaApiUrl()}/auth`, payload);
   return response.data;
 }
 
@@ -198,6 +216,71 @@ export async function authenticateNormal(username, password) {
  * Exchange a Keycloak access token for a Taiga auth token.
  * Requires taiga-contrib-openid-auth on the Taiga backend.
  * @param {string} accessToken - Keycloak access token
+ * @returns {Promise<Object>} - Raw Taiga auth response
+ */
+async function requestOidcExchange(accessToken) {
+  const data = await postTaigaAuth({ type: 'openid', access_token: accessToken });
+  if (!data?.auth_token) {
+    throw new Error('Taiga did not return an auth_token');
+  }
+  return data;
+}
+
+/**
+ * Get a Taiga token for a validated HTTP request.
+ * Caches tokens per issuer + subject so multi-user servers do not share state.
+ * @param {Object} authInfo
+ * @returns {Promise<string>}
+ */
+async function getTaigaTokenForAuthInfo(authInfo) {
+  if (!authInfo?.extra?.sub) {
+    throw new Error('Validated access token has no subject');
+  }
+
+  const key = `${authInfo.extra.iss || 'issuer'}|${authInfo.extra.sub}`;
+  const cached = userTokens.get(key);
+
+  if (cached && Date.now() < cached.cacheUntil - TOKEN_SAFETY_MS) {
+    return cached.token;
+  }
+
+  const pending = userTokenRequests.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    try {
+      const data = await requestOidcExchange(authInfo.token);
+      const tokenExpiry = decodeJwtExpiry(data.auth_token);
+      const cacheUntil = Math.min(
+        tokenExpiry || Date.now() + USER_TOKEN_TTL_CAP_MS,
+        Date.now() + USER_TOKEN_CACHE_MS
+      );
+      userTokens.set(key, { token: data.auth_token, cacheUntil });
+
+      if (userTokens.size > 5000) {
+        const now = Date.now();
+        for (const [cacheKey, entry] of userTokens) {
+          if (now >= entry.cacheUntil) userTokens.delete(cacheKey);
+        }
+      }
+
+      return data.auth_token;
+    } catch (error) {
+      throw buildAuthError(
+        error,
+        'Failed to exchange the Keycloak access token with Taiga (is taiga-contrib-openid-auth installed and is the token still valid?)'
+      );
+    }
+  })().finally(() => userTokenRequests.delete(key));
+
+  userTokenRequests.set(key, request);
+  return request;
+}
+
+/**
+ * Exchange a Keycloak access token for a Taiga auth token.
+ * Requires taiga-contrib-openid-auth on the Taiga backend.
+ * @param {string} accessToken - Keycloak access token
  * @param {string} [mode] - Internal auth mode to remember for renewal
  * @returns {Promise<string>} - Taiga auth token
  */
@@ -214,7 +297,7 @@ export async function authenticateWithOidcAccessToken(accessToken, mode = 'oidc-
   }
 
   try {
-    const data = await postTaigaAuth({ type: 'openid', access_token: accessToken });
+    const data = await requestOidcExchange(accessToken);
     return storeTaigaAuth(data, mode);
   } catch (error) {
     throw buildAuthError(
@@ -346,7 +429,7 @@ async function refreshTaigaToken() {
     throw new Error('No Taiga refresh token available');
   }
 
-  const response = await axios.post(`${TAIGA_API_URL}/auth/refresh`, {
+  const response = await axios.post(`${getTaigaApiUrl()}/auth/refresh`, {
     refresh: taigaRefreshToken
   });
 
@@ -413,6 +496,12 @@ async function loginWithConfiguredMode() {
  * @returns {Promise<string>} - Auth token
  */
 export async function getAuthToken() {
+  // HTTP requests carry a validated bearer token. Use it per user.
+  const authInfo = getAuthInfo();
+  if (authInfo?.token) {
+    return getTaigaTokenForAuthInfo(authInfo);
+  }
+
   const fresh =
     authToken && tokenExpiration && Date.now() < tokenExpiration - TOKEN_SAFETY_MS;
 
@@ -456,7 +545,7 @@ export async function createAuthenticatedClient() {
   const token = await getAuthToken();
 
   return axios.create({
-    baseURL: TAIGA_API_URL,
+    baseURL: getTaigaApiUrl(),
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json'

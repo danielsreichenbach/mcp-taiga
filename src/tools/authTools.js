@@ -9,6 +9,7 @@ import {
   authenticateWithOidcAccessToken,
   describeAuthMode
 } from '../taigaAuth.js';
+import { getAuthInfo } from '../auth/context.js';
 import { SUCCESS_MESSAGES } from '../constants.js';
 import { 
   createErrorResponse,
@@ -29,9 +30,17 @@ export const authenticateTool = {
   },
   handler: async ({ username, password, accessToken }) => {
     try {
-      if (accessToken) {
+      const authInfo = getAuthInfo();
+      let mode;
+
+      if (authInfo?.token) {
+        // HTTP request: the request bearer token is authoritative.
+        // Credentials or tokens passed to this tool cannot change the identity.
+        mode = 'OIDC bearer token (per request)';
+      } else if (accessToken) {
         // Keycloak access token, exchanged through the openid login type
         await authenticateWithOidcAccessToken(accessToken);
+        mode = describeAuthMode();
       } else {
         // Use provided credentials or fall back to environment variables
         const user = username || process.env.TAIGA_USERNAME;
@@ -44,12 +53,13 @@ export const authenticateTool = {
         }
 
         await authenticate(user, pass);
+        mode = describeAuthMode();
       }
 
       const currentUser = await taigaService.getCurrentUser();
 
       return createSuccessResponse(
-        `${SUCCESS_MESSAGES.AUTHENTICATED} as ${currentUser.full_name} (${currentUser.username}) via ${describeAuthMode()}.`
+        `${SUCCESS_MESSAGES.AUTHENTICATED} as ${currentUser.full_name} (${currentUser.username}) via ${mode}.`
       );
     } catch (error) {
       return createErrorResponse(`Authentication failed: ${error.message}`);

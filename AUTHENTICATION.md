@@ -1,13 +1,22 @@
 # Installation and Authentication
 
 This guide shows how to install `taiga-mcp-server` and configure it for every
-supported authentication method. It also explains why this MCP server uses
-environment variables instead of MCP OAuth.
+supported authentication method and transport.
+
+The server has two transports:
+
+- **stdio** (default): the MCP client starts the server as a child process.
+  Credentials come from the environment.
+- **Streamable HTTP**: the server runs as a remote service and acts as an
+  OAuth 2.1 resource server. MCP OAuth authenticates the client. Each request
+  then carries a user identity that the server exchanges for a Taiga token.
 
 ## How authentication works
 
-`taiga-mcp-server` uses the MCP **stdio** transport. The MCP client starts the
-server as a child process. The server reads credentials from its environment.
+### stdio
+
+The MCP client starts the server as a child process. The server reads
+credentials from its environment.
 
 The MCP specification says this about authorization:
 
@@ -19,7 +28,26 @@ registration, PKCE) applies to **HTTP-based** transports. A stdio server has no
 HTTP endpoint and no bearer-token handshake. The client passes secrets through
 its server configuration.
 
-The server uses this process:
+### Streamable HTTP with MCP OAuth
+
+The MCP client sends a Keycloak access token in the `Authorization: Bearer`
+header. The server validates the token against Keycloak's JWKS, then exchanges
+it for a Taiga token for that user.
+
+```
+MCP client ──discover──> MCP server   (protected resource metadata)
+           ──discover──> Keycloak     (authorization server metadata)
+           ──register──> Keycloak     (DCR, or a pre-registered client)
+           ──login─────> Keycloak     (authorization code + PKCE)
+           ──Bearer────> MCP server   (JWT validated via JWKS)
+                          └─ POST /api/v1/auth {type:"openid", access_token}
+                             └─ Taiga token, cached per user
+```
+
+The server never sends the Keycloak token to the Taiga API. It exchanges the
+token. The MCP security best practices forbid token passthrough.
+
+For stdio, the server uses this process:
 
 1. Read the configured mode and credentials from environment variables.
 2. Get a Taiga auth token.
@@ -27,22 +55,13 @@ The server uses this process:
    call.
 4. Keep the token in memory. Renew it before it expires.
 
-For OIDC, step 2 has two parts:
+For OIDC in stdio mode, step 2 has two parts:
 
 1. Get a Keycloak access token. The server uses the password grant or a
    supplied token.
 2. Send the Keycloak access token to Taiga's `openid` login type. The
    `taiga-contrib-openid-auth` plugin calls the Keycloak userinfo endpoint and
    returns a normal Taiga auth token.
-
-The server exchanges the Keycloak token. It does not pass the Keycloak token to
-the Taiga API. The MCP security best practices forbid token passthrough.
-
-### Remote HTTP deployments
-
-This server does not implement the Streamable HTTP transport. It cannot run as
-a remote MCP server. If you add an HTTP transport later, that transport must
-implement OAuth 2.1 as a resource server. The Taiga credential remains separate.
 
 ## Install
 
@@ -77,12 +96,36 @@ Edit `.env`. Then point your MCP client at `node /absolute/path/src/index.js`.
 
 ### Run with Docker
 
+stdio mode:
+
 ```bash
 docker build -t taiga-mcp-server .
 docker run --rm -i --env-file .env taiga-mcp-server
 ```
 
+HTTP mode:
+
+```bash
+docker run --rm -p 3000:3000 \
+  -e MCP_TRANSPORT=http \
+  -e MCP_HTTP_HOST=0.0.0.0 \
+  -e MCP_HTTP_PORT=3000 \
+  --env-file .env \
+  taiga-mcp-server
+```
+
+Or use the compose profile:
+
+```bash
+docker compose --profile http up --build
+```
+
+Set `MCP_PUBLIC_URL`, `TAIGA_OIDC_ISSUER`, and `TAIGA_MCP_AUDIENCE` in `.env`.
+
 ## Choose an authentication mode
+
+These modes apply to stdio. For HTTP, use MCP OAuth. The table below does not
+apply to HTTP requests.
 
 | Your situation | Mode | Required variables |
 |---|---|---|
@@ -102,6 +145,9 @@ this order:
 Set `TAIGA_AUTH_MODE=normal` to force local login when OIDC is also configured.
 
 ## Environment variable reference
+
+These variables apply to stdio. HTTP mode adds `MCP_*` and `TAIGA_MCP_*`
+variables. See [HTTP environment variables](#http-environment-variables).
 
 | Variable | Required for | Default | Description |
 |---|---|---|---|
@@ -127,6 +173,9 @@ Keycloak 17 and newer use `/realms/...`. Older Keycloak versions use
 `/auth/realms/...`. Set the issuer to match your server.
 
 ## Client configuration
+
+These configurations use stdio. For remote HTTP, see
+[Point a client at the server](#point-a-client-at-the-server).
 
 ### Claude Desktop
 
@@ -236,6 +285,130 @@ the file.
 }
 ```
 
+## Run as an HTTP server with MCP OAuth
+
+Set `MCP_TRANSPORT=http`. The server starts Streamable HTTP at `/mcp`.
+
+```bash
+MCP_TRANSPORT=http \
+MCP_HTTP_HOST=0.0.0.0 \
+MCP_HTTP_PORT=3000 \
+MCP_PUBLIC_URL=https://mcp.example.com/mcp \
+TAIGA_API_URL=https://taiga.example.com/api/v1 \
+TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm \
+TAIGA_MCP_AUDIENCE=https://mcp.example.com/mcp \
+node src/index.js
+```
+
+You can also run `npm run start:http`.
+
+### HTTP environment variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `MCP_TRANSPORT` | Yes | `stdio` | Set to `http`. |
+| `MCP_HTTP_HOST` | No | `127.0.0.1` | Bind address. Use `0.0.0.0` in a container. |
+| `MCP_HTTP_PORT` | No | `3000` | Listen port. |
+| `MCP_PUBLIC_URL` | No | `http://host:port/mcp` | Public URL of the `/mcp` endpoint. Use HTTPS in production. |
+| `MCP_ALLOWED_ORIGINS` | No | same origin | Comma-separated browser origins. |
+| `MCP_MAX_BODY_SIZE` | No | `25mb` | Maximum JSON body size. Attachments use base64. |
+| `MCP_DOCS_URL` | No | server root | Documentation URL in the metadata. |
+| `TAIGA_OIDC_ISSUER` | Yes | none | Keycloak issuer URL. |
+| `TAIGA_MCP_AUDIENCE` | No | `MCP_PUBLIC_URL` | Required token audience. It must match the Keycloak mapper. |
+| `TAIGA_MCP_ALLOWED_CLIENT_IDS` | No | none | Allowed `azp` values. Use only when you cannot set an audience. |
+| `TAIGA_MCP_REQUIRED_SCOPES` | No | none | Comma-separated scopes the token must contain. |
+| `TAIGA_MCP_TOKEN_CACHE_SECONDS` | No | `300` | How long to cache a Taiga token per user. |
+| `TAIGA_API_URL` | Yes | `https://api.taiga.io/api/v1` | Taiga API base URL. |
+
+The server validates the token signature, issuer, expiry, audience, and
+configured scopes. It rejects a token that has no `sub` claim.
+
+### Endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /mcp` | Streamable HTTP MCP endpoint. Requires a bearer token. |
+| `GET /healthz` | Health check. No authentication. |
+| `GET /.well-known/oauth-protected-resource/mcp` | Protected resource metadata. |
+| `GET /.well-known/oauth-authorization-server` | Keycloak authorization server metadata. |
+
+The server is stateless. It does not issue `Mcp-Session-Id` headers. `GET` and
+`DELETE` on `/mcp` return 405.
+
+### Point a client at the server
+
+OpenCode V2:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "remote",
+        "url": "https://mcp.example.com/mcp"
+      }
+    }
+  }
+}
+```
+
+OpenCode uses OAuth by default for remote servers. Run `/mcps` to sign in. If
+Keycloak dynamic registration is off, add `oauth.client_id`.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http taiga https://mcp.example.com/mcp
+```
+
+Then run `/mcp` and complete the sign-in.
+
+### TLS and network
+
+Terminate TLS at a reverse proxy. Forward `/mcp` and the OAuth metadata paths
+to this server. Do not expose the container port directly to the internet.
+
+- Keep `MCP_HTTP_HOST=127.0.0.1` when a local proxy runs on the same host.
+- Set `MCP_PUBLIC_URL` to the external HTTPS URL.
+- Set `MCP_ALLOWED_ORIGINS` only for browser-based clients.
+- The server rejects non-local `MCP_PUBLIC_URL` values that use HTTP.
+
+Caddy example:
+
+```
+mcp.example.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+Nginx example. Disable buffering for SSE responses:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name mcp.example.com;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+  }
+}
+```
+
+### Per-user Taiga tokens
+
+The server caches one Taiga token per `issuer + subject`. The default cache
+time is 300 seconds. The cache ends earlier when the Taiga token expires.
+
+The cache avoids a Keycloak userinfo call and a Taiga login on every MCP call.
+A disabled Keycloak user can still use a cached Taiga token until the cache
+entry expires. Lower `TAIGA_MCP_TOKEN_CACHE_SECONDS` to shorten that window.
+
 ## Keycloak setup
 
 These steps apply to the Taiga OIDC plugin and to this MCP server.
@@ -256,6 +429,10 @@ curl -s https://sso.example.com/realms/your-realm/.well-known/openid-configurati
 
 The response contains `token_endpoint` and `userinfo_endpoint`. The Taiga
 plugin uses the userinfo endpoint. This server uses the token endpoint.
+
+For a self-hosted Taiga instance, read `https://<taiga-host>/conf.json`.
+`openidAuth` contains the realm. `openidClientId` contains the client ID. Both
+values are public.
 
 ### 2. Configure the client
 
@@ -296,10 +473,52 @@ The Taiga plugin links users in this order:
 Set `PUBLIC_REGISTER_ENABLED=True`, or create the Taiga user with the same email
 address first.
 
+### 5. Add the MCP audience (HTTP mode)
+
+The MCP server must reject tokens issued for other services. The token must
+contain the MCP resource URL in its `aud` claim.
+
+1. Open **Client scopes** and create a client scope named `taiga-mcp-audience`.
+2. Add a mapper of type **Audience**.
+3. Set **Included Custom Audience** to your `TAIGA_MCP_AUDIENCE` value.
+4. Add the mapper to the access token only, not the ID token.
+5. Open **Client scopes** and add `taiga-mcp-audience` to the realm default
+   client scopes.
+
+Use a realm default scope. Clients that register through DCR then get the
+audience mapper automatically.
+
+If you cannot change Keycloak, set `TAIGA_MCP_ALLOWED_CLIENT_IDS` to the client
+IDs that may call the server. This fallback accepts any valid token from those
+clients. Prefer the audience mapper.
+
+### 6. Allow MCP clients (HTTP mode)
+
+Use one of these options:
+
+**Pre-register each client.** Create a Keycloak client for the MCP client. Make
+it a public client. Enable PKCE with `S256`. Add the client redirect URIs. Set
+the client ID in the MCP client.
+
+**Use dynamic client registration.** The realm discovery advertises the
+registration endpoint. To enable it:
+
+1. Open **Realm settings** then **Client registration** then **Anonymous**.
+2. Add trusted hosts. Include `127.0.0.1`, `localhost`, and your client hosts.
+3. Allow the `openid` and `email` scopes.
+4. Restrict redirect URIs to the loopback and callback URLs your clients use.
+
+Anonymous DCR is off by default in Keycloak. Do not enable it without trusted
+hosts and a redirect policy.
+
+MCP clients usually use a loopback callback with a random port. Add the exact
+callback URL that the client shows during sign-in.
+
 ## Example for a Keycloak environment
 
-These values are examples. Replace `<REALM>` with your
-Keycloak realm name.
+These values are examples. The Keycloak realm is `example-realm`.
+The client ID is `taiga`. You can confirm both in
+`https://taiga.example.com/conf.json`.
 
 ```json
 {
@@ -314,7 +533,7 @@ Keycloak realm name.
         "TAIGA_PASSWORD": "your-keycloak-password",
         "TAIGA_OIDC_CLIENT_ID": "taiga",
         "TAIGA_OIDC_CLIENT_SECRET": "your-client-secret",
-        "TAIGA_OIDC_ISSUER": "https://sso.example.com/realms/<REALM>",
+        "TAIGA_OIDC_ISSUER": "https://sso.example.com/realms/example-realm",
         "TAIGA_OIDC_SCOPE": "openid email"
       }
     }
@@ -337,11 +556,48 @@ Get the token from the browser:
 1. Log in to `https://taiga.example.com`.
 2. Open the browser developer tools.
 3. Open the **Network** tab.
-4. Find the request to `https://sso.example.com/realms/<REALM>/protocol/openid-connect/token`.
+4. Find the request to `https://sso.example.com/realms/example-realm/protocol/openid-connect/token`.
 5. Copy `access_token` from the response.
 
 Keycloak access tokens are short-lived. Repeat this step when the token
 expires. You can also call the `authenticate` tool and pass `accessToken`.
+
+### HTTP with OAuth
+
+Run the server with these values:
+
+```bash
+MCP_TRANSPORT=http
+MCP_HTTP_HOST=127.0.0.1
+MCP_HTTP_PORT=3000
+MCP_PUBLIC_URL=https://<MCP_HOST>/mcp
+TAIGA_API_URL=https://taiga.example.com/api/v1
+TAIGA_OIDC_ISSUER=https://sso.example.com/realms/example-realm
+TAIGA_MCP_AUDIENCE=https://<MCP_HOST>/mcp
+```
+
+Set `MCP_ALLOWED_ORIGINS` only if a browser-based MCP client connects.
+
+Point OpenCode at the server:
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "remote",
+        "url": "https://<MCP_HOST>/mcp"
+      }
+    }
+  }
+}
+```
+
+Point Claude Code at the server:
+
+```bash
+claude mcp add --transport http taiga https://<MCP_HOST>/mcp
+```
 
 ## Verify the configuration
 
@@ -369,6 +625,25 @@ node -e "import('./src/taigaAuth.js').then(async (m) => { const t = await m.getA
 
 A successful call returns the current Taiga user. A failed call returns the
 reason.
+
+### Check the HTTP endpoint
+
+```bash
+curl -s https://mcp.example.com/healthz
+curl -s https://mcp.example.com/.well-known/oauth-protected-resource/mcp
+curl -si -X POST https://mcp.example.com/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The last command must return 401. The response must include a
+`WWW-Authenticate` header with `resource_metadata=`.
+
+Run the offline HTTP and OAuth test:
+
+```bash
+npm run test:http
+```
 
 ### Check the Keycloak token endpoint
 
@@ -402,6 +677,14 @@ to keep it out of your shell history.
 | `self-signed certificate` | Node.js rejects the internal CA. | Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. |
 | `TAIGA_AUTH_TOKEN is expired` | A static token passed its `exp` time. | Get a new Taiga token. |
 | `The Keycloak access token is expired` | A static Keycloak token passed its `exp` time. | Get a new Keycloak token. |
+| `Access token is not intended for this server` | The `aud` claim has no MCP resource, or `TAIGA_MCP_AUDIENCE` does not match the mapper. | Add the audience mapper. Or set `TAIGA_MCP_ALLOWED_CLIENT_IDS`. |
+| `Invalid access token: "iss" claim` | The token comes from another issuer. | Check `TAIGA_OIDC_ISSUER` and the realm. |
+| `Client registration not permitted` | Anonymous DCR is off in Keycloak. | Enable the registration policy, or pre-register the client. |
+| `invalid_redirect_uri` | The client callback is not registered. | Add the exact callback URL to the Keycloak client. |
+| `OIDC discovery failed` | The issuer URL is wrong, or Keycloak is unreachable. | Test the discovery URL with `curl`. |
+| `MCP_PUBLIC_URL must use HTTPS` | A non-local public URL uses HTTP. | Use HTTPS, or a localhost URL for development. |
+| `405 Method Not Allowed` on `GET /mcp` | The HTTP server is stateless. | Use `POST /mcp`. |
+| `401` with a valid login | Audience or scope check failed. | Check `TAIGA_MCP_AUDIENCE` and `TAIGA_MCP_REQUIRED_SCOPES`. |
 
 ## Security notes
 
@@ -412,3 +695,9 @@ to keep it out of your shell history.
 - Use HTTPS for `TAIGA_API_URL`, the issuer, and the token endpoint.
 - `oidc` mode stores a password in the client configuration. `oidc-token` mode
   avoids this. `oidc-token` needs a new token when it expires.
+- In HTTP mode, terminate TLS at a reverse proxy.
+- Keep `MCP_HTTP_HOST=127.0.0.1` when a local proxy runs on the same host.
+- Keep the audience check on. The allowlist is a weaker fallback.
+- Restrict Keycloak DCR with trusted hosts and allowed redirect URIs.
+- The Taiga token cache keeps working after a Keycloak user is disabled. Lower
+  `TAIGA_MCP_TOKEN_CACHE_SECONDS` to shorten this window.

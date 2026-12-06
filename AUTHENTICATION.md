@@ -150,6 +150,34 @@ this order:
 
 Set `TAIGA_AUTH_MODE=normal` to force local login when OIDC is also configured.
 
+For the `token` mode, see [Get a Taiga auth token from the browser](#get-a-taiga-auth-token-from-the-browser).
+
+## Get a Taiga auth token from the browser
+
+The `token` mode needs a Taiga auth token. Copy it from your browser after you
+log in. This mode works when the password grant cannot work. An account that
+requires MFA is one example.
+
+1. Log in to your Taiga instance. Every login method works. OIDC with MFA
+   works too.
+2. Open the browser developer tools. Select the **Network** tab.
+3. Find the request `POST /api/v1/auth`. It is the last request of the login
+   flow.
+4. Open the **Response** tab. The response body contains `auth_token` and
+   `refresh`.
+5. Copy both values.
+
+If you do not find the request, log in again and repeat the steps.
+
+Set `TAIGA_AUTH_TOKEN` to the value of `auth_token`. Set
+`TAIGA_AUTH_REFRESH_TOKEN` to the value of `refresh`.
+
+The server renews the auth token with the refresh token. You do not need to
+copy a new token every day. Taiga auth tokens usually expire after 24 hours.
+
+If you do not set a refresh token, the server stops when the auth token
+expires. You must then copy a new token.
+
 ## Environment variable reference
 
 These variables apply to stdio. HTTP mode adds `MCP_*` and `TAIGA_MCP_*`
@@ -162,6 +190,7 @@ variables. See [HTTP environment variables](#http-environment-variables).
 | `TAIGA_USERNAME` | `normal`, `oidc` | none | Taiga username or Keycloak username. |
 | `TAIGA_PASSWORD` | `normal`, `oidc` | none | Taiga password or Keycloak password. |
 | `TAIGA_AUTH_TOKEN` | `token` | none | A ready-made Taiga auth token. |
+| `TAIGA_AUTH_REFRESH_TOKEN` | No | none | The Taiga refresh token that belongs to `TAIGA_AUTH_TOKEN`. The server uses it to renew the auth token. |
 | `TAIGA_OIDC_ACCESS_TOKEN` | `oidc-token` | none | A ready-made Keycloak access token. |
 | `TAIGA_OIDC_ISSUER` | `oidc` | none | Keycloak issuer URL, for example `https://sso.example.com/realms/taiga`. |
 | `TAIGA_OIDC_TOKEN_URL` | `oidc` | none | Full token endpoint URL. Use this when discovery is blocked. |
@@ -713,7 +742,7 @@ to keep it out of your shell history.
 | `401` from Taiga API calls | The token expired, or the token is for another Taiga instance. | Check `TAIGA_API_URL`. Renew static tokens. |
 | Discovery returns 404 | Wrong issuer, or discovery is blocked. | Set `TAIGA_OIDC_TOKEN_URL` to the full token endpoint. |
 | `self-signed certificate` | Node.js rejects the internal CA. | Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`. |
-| `TAIGA_AUTH_TOKEN is expired` | A static token passed its `exp` time. | Get a new Taiga token. |
+| `TAIGA_AUTH_TOKEN is expired` | A static token passed its `exp` time. | Set `TAIGA_AUTH_REFRESH_TOKEN` so the server renews the token. Or get a new Taiga token. |
 | `The Keycloak access token is expired` | A static Keycloak token passed its `exp` time. | Get a new Keycloak token. |
 | `Access token is not intended for this server` | The `aud` claim has no MCP resource, or `TAIGA_MCP_AUDIENCE` does not match the mapper. | Add the audience mapper. Or set `TAIGA_MCP_ALLOWED_CLIENT_IDS`. |
 | `Invalid access token: "iss" claim` | The token comes from another issuer. | Check `TAIGA_OIDC_ISSUER` and the realm. |

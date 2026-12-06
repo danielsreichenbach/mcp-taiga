@@ -130,9 +130,15 @@ apply to HTTP requests.
 | Your situation | Mode | Required variables |
 |---|---|---|
 | Local Taiga account with a password | `normal` | `TAIGA_USERNAME`, `TAIGA_PASSWORD` |
-| OIDC, Keycloak client allows Direct Access Grants | `oidc` | `TAIGA_USERNAME`, `TAIGA_PASSWORD`, `TAIGA_OIDC_CLIENT_ID`, `TAIGA_OIDC_ISSUER` or `TAIGA_OIDC_TOKEN_URL` |
-| OIDC with MFA, or Direct Access Grants disabled | `oidc-token` | `TAIGA_OIDC_ACCESS_TOKEN` |
+| OIDC, Direct Access Grants on, no MFA | `oidc` | `TAIGA_USERNAME`, `TAIGA_PASSWORD`, `TAIGA_OIDC_CLIENT_ID`, `TAIGA_OIDC_ISSUER` or `TAIGA_OIDC_TOKEN_URL` |
+| OIDC with MFA, or Direct Access Grants off | `oidc-token` | `TAIGA_OIDC_ACCESS_TOKEN` |
 | You already have a Taiga auth token | `token` | `TAIGA_AUTH_TOKEN` |
+
+`oidc` uses the OAuth password grant. Keycloak can reject this grant when MFA
+is enforced. Use `oidc-token` for stdio with MFA.
+
+HTTP mode does not use the password grant. It uses the authorization code flow.
+Keycloak shows the MFA prompt in the browser. MFA does not block HTTP mode.
 
 `TAIGA_AUTH_MODE` selects the mode. The default is `auto`. Auto detection uses
 this order:
@@ -364,6 +370,36 @@ claude mcp add --transport http taiga https://mcp.example.com/mcp
 
 Then run `/mcp` and complete the sign-in.
 
+#### Headless clients
+
+The authorization code flow needs a browser once. MFA runs in that browser.
+
+If a client cannot open a browser, pass a Keycloak token in a header. Disable
+OAuth for that client.
+
+OpenCode example:
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "remote",
+        "url": "https://mcp.example.com/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:TAIGA_MCP_TOKEN}"
+        }
+      }
+    }
+  }
+}
+```
+
+Get the token from a device flow or from the Taiga web session. The token must
+contain the audience that `TAIGA_MCP_AUDIENCE` names. Replace the token when it
+expires. For long-running jobs, refresh the token outside this server.
+
 ### TLS and network
 
 Terminate TLS at a reverse proxy. Forward `/mcp` and the OAuth metadata paths
@@ -438,13 +474,15 @@ values are public.
 
 1. Open **Clients** and select the client that Taiga uses.
 2. Set **Client authentication** to on for a confidential client.
-3. Turn on **Direct access grants**. This step is required for mode `oidc`.
+3. Turn on **Direct access grants** only for stdio mode `oidc`.
 4. Add `email` to the client scopes. Taiga matches users by email.
 5. If the client is confidential, copy the secret to
    `TAIGA_OIDC_CLIENT_SECRET`.
 
-If your organization requires MFA, keep Direct Access Grants off. Use mode
-`oidc-token` instead.
+If your organization enforces MFA, keep Direct Access Grants off. The direct
+grant can bypass the browser MFA step. Use stdio mode `oidc-token` or HTTP mode.
+HTTP mode uses the authorization code flow with PKCE. It does not use Direct
+Access Grants.
 
 ### 3. Configure the Taiga backend
 
@@ -667,8 +705,8 @@ to keep it out of your shell history.
 | Error | Cause | Fix |
 |---|---|---|
 | `invalid login type` | Taiga does not have the `openid` login type. | Install and enable `taiga-contrib-openid-auth`. Restart the Taiga backend. |
-| `Failed to obtain a Keycloak access token (HTTP 400): invalid_grant` | Wrong username or password, or the user must complete MFA. | Check the credentials. If MFA is required, use mode `oidc-token`. |
-| `unauthorized_client` | Direct Access Grants are off for the client. | Turn on Direct Access Grants, or use mode `oidc-token`. |
+| `Failed to obtain a Keycloak access token (HTTP 400): invalid_grant` | Wrong username or password, MFA is enforced, or the account is not fully set up. | Check the credentials. With MFA, use `oidc-token` for stdio, or use HTTP mode. |
+| `unauthorized_client` | Direct Access Grants are off for the client. | Turn them on for stdio `oidc`, or use `oidc-token` or HTTP mode. |
 | `invalid_client` | Wrong client ID or secret. | Check `TAIGA_OIDC_CLIENT_ID` and `TAIGA_OIDC_CLIENT_SECRET`. |
 | `Failed to exchange the Keycloak access token with Taiga` | The token expired, or Taiga rejected it. | Get a new token. Check the Taiga backend logs. |
 | `Sorry, was unable to locate user` | Taiga has no matching user and public registration is off. | Set `PUBLIC_REGISTER_ENABLED=True`, or create the Taiga user with the same email. |

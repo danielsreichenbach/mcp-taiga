@@ -222,9 +222,13 @@ Four stdio authentication modes are supported:
 | Mode | Use when | Main variables |
 |------|----------|----------------|
 | `normal` | Local Taiga account | `TAIGA_USERNAME`, `TAIGA_PASSWORD` |
-| `oidc` | Keycloak with Direct Access Grants | `TAIGA_USERNAME`, `TAIGA_PASSWORD`, `TAIGA_OIDC_CLIENT_ID`, `TAIGA_OIDC_ISSUER` |
+| `oidc` | Keycloak with Direct Access Grants and no MFA | `TAIGA_USERNAME`, `TAIGA_PASSWORD`, `TAIGA_OIDC_CLIENT_ID`, `TAIGA_OIDC_ISSUER` |
 | `oidc-token` | MFA is on, or Direct Access Grants are off | `TAIGA_OIDC_ACCESS_TOKEN` |
 | `token` | You already have a Taiga auth token | `TAIGA_AUTH_TOKEN` |
+
+`oidc` uses the password grant. Keycloak can reject this grant when MFA is
+enforced. Use `oidc-token` for stdio with MFA. HTTP mode uses the authorization
+code flow, so Keycloak handles MFA in the browser.
 
 `TAIGA_AUTH_MODE` selects the mode. The default is `auto`.
 
@@ -262,7 +266,8 @@ Taiga backend requirements:
 - `taiga-contrib-openid-auth` must be installed and enabled.
 - `PUBLIC_REGISTER_ENABLED` must be `True`. Alternatively, the user must exist
   in Taiga with the same email address.
-- The Keycloak client must have Direct Access Grants enabled for mode `oidc`.
+- The Keycloak client must have Direct Access Grants enabled for stdio mode
+  `oidc`. Keep it off when MFA is enforced.
 - The scope must include `email`. Taiga matches users by email.
 
 #### Remote HTTP with MCP OAuth

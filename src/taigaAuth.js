@@ -351,7 +351,7 @@ async function requestOidcPasswordToken(username, password) {
   } catch (error) {
     throw buildAuthError(
       error,
-      'Failed to obtain a Keycloak access token (check the realm URL and that Direct Access Grants are enabled for the client)'
+      'Failed to obtain a Keycloak access token (check the realm URL, Direct Access Grants, and MFA policy; use oidc-token or HTTP mode when MFA is enforced)'
     );
   }
 }

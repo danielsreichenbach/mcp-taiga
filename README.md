@@ -485,19 +485,22 @@ The system supports two upload methods optimized for different use cases:
 🗑️ Returns: Wiki page permanently deleted with confirmation details
 ```
 
-## 🔧 Available Tools (64 Total)
+## 🔧 Available Tools (76 Total)
 
 ### 🔐 Authentication (1 tool)
 | Tool | Description |
 |------|-------------|
 | `authenticate` | Authenticate with the Taiga API. Accepts username and password, or a Keycloak `accessToken` for OIDC instances. |
 
-### 📁 Project Management (3 tools)
+### 📁 Project Management (6 tools)
 | Tool | Description |
 |------|-------------|
 | `listProjects` | Get all accessible projects |
 | `getProject` | View detailed project information |
-| `listProjectMembers` | List project members with user IDs for assignments |
+| `listProjectMembers` | List project members with user IDs, membership IDs, and role names |
+| `createProject` | Create a new project |
+| `editProject` | Update project name, description, privacy, or modules |
+| `getProjectStats` | Get point and milestone statistics for a project |
 
 ### 🏃 Sprint Management (7 tools)
 | Tool | Description |
@@ -599,11 +602,32 @@ The system supports two upload methods optimized for different use cases:
 | `deleteWikiPage` | Delete Wiki pages (irreversible) |
 | `watchWikiPage` | Watch/unwatch Wiki pages for notifications |
 
+### 🏷️ Tag Management (4 tools)
+| Tool | Description |
+|------|-------------|
+| `listProjectTags` | List project tags with their colors |
+| `createProjectTag` | Create a tag in a project |
+| `editProjectTag` | Rename or recolor a project tag |
+| `deleteProjectTag` | Delete a tag definition from a project |
+
+### 👥 Membership Management (4 tools)
+| Tool | Description |
+|------|-------------|
+| `createMembership` | Add or invite a user to a project |
+| `editMembership` | Change the role of a project membership |
+| `deleteMembership` | Remove a user from a project |
+| `listRoles` | List available roles with their IDs |
+
+### 👤 User Management (1 tool)
+| Tool | Description |
+|------|-------------|
+| `listUsers` | List Taiga users, optionally filtered by project |
+
 ## 🚀 Why Choose Taiga MCP Server?
 
 - **🔥 Zero Setup**: Works immediately with npx
 - **🧠 AI-Native**: Built specifically for conversational project management
-- **🔗 Complete Integration**: Full Taiga API coverage with 64 tools
+- **🔗 Complete Integration**: Full Taiga API coverage with 76 tools
 - **📊 Rich Data**: Detailed progress tracking and statistics
 - **🎯 Sprint-Focused**: Advanced sprint-issue relationship tracking  
 - **🛡️ Secure**: Environment-based credential management
@@ -626,7 +650,7 @@ This project was **inspired by** [mcpTAIGA](https://github.com/adriapedralbes/mc
 From the original basic concept, this version expanded to include:
 
 - **Complete Architectural Redesign**: Professional modular tool system (v1.5.0+)
-- **64 MCP Tools**: From basic functionality to enterprise-grade project management
+- **76 MCP Tools**: From basic functionality to enterprise-grade project management
 - **Advanced Sprint Management**: Complete milestone tracking with detailed statistics
 - **Enhanced Issue Management**: Full issue lifecycle with sprint associations  
 - **Batch Operations**: Efficient bulk creation for large-scale projects (v1.6.0)
@@ -699,7 +723,7 @@ ISC License - This project is licensed under the ISC License, same as the origin
 - **Original Inspiration**: [adriapedralbes](https://github.com/adriapedralbes) / [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
 - **This Implementation**: Substantial rewrite by greddy7574@gmail.com with AI assistance from Claude Code
 - **License**: ISC License
-- **Architecture**: Entirely new modular design with 64 MCP tools across 12 categories
+- **Architecture**: Entirely new modular design with 76 MCP tools across 15 categories
 - **Current Version**: v1.8.0 - Enterprise Integration Edition with Epic Management
 
 ---

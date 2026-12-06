@@ -1483,4 +1483,206 @@ export class TaigaService {
       throw new Error(ERROR_MESSAGES.FAILED_TO_WATCH_WIKI);
     }
   }
+
+  /**
+   * Create a project
+   * @param {Object} projectData - Project fields (name required)
+   * @returns {Promise<Object>} - Created project
+   */
+  async createProject(projectData) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.post(API_ENDPOINTS.PROJECTS, projectData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to create project:', error.message);
+      throw new Error('Failed to create project in Taiga');
+    }
+  }
+
+  /**
+   * Update a project
+   * @param {number} projectId - Project ID
+   * @param {Object} updateData - Fields to update
+   * @returns {Promise<Object>} - Updated project
+   */
+  async editProject(projectId, updateData) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.patch(`${API_ENDPOINTS.PROJECTS}/${projectId}`, updateData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to update project:', error.message);
+      throw new Error('Failed to update project in Taiga');
+    }
+  }
+
+  /**
+   * Get project stats
+   * @param {number} projectId - Project ID
+   * @returns {Promise<Object>} - Project stats object
+   */
+  async getProjectStats(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.PROJECTS}/${projectId}/stats`);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to get project stats:', error.message);
+      throw new Error('Failed to get project stats from Taiga');
+    }
+  }
+
+  /**
+   * Get the project tag colors map
+   * @param {number} projectId - Project ID
+   * @returns {Promise<Object>} - Map of tag name to color
+   */
+  async getProjectTags(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.PROJECTS}/${projectId}/tags_colors`);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to get project tags:', error.message);
+      throw new Error('Failed to get project tags from Taiga');
+    }
+  }
+
+  /**
+   * Create a project tag
+   * @param {number} projectId - Project ID
+   * @param {Object} tagData - { tag, color }
+   * @returns {Promise<void>}
+   */
+  async createProjectTag(projectId, tagData) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/create_tag`, tagData);
+    } catch (error) {
+      console.error('Failed to create project tag:', error.message);
+      throw new Error('Failed to create project tag in Taiga');
+    }
+  }
+
+  /**
+   * Edit a project tag (rename and/or recolor)
+   * @param {number} projectId - Project ID
+   * @param {Object} tagData - { from_tag, to_tag, color }
+   * @returns {Promise<void>}
+   */
+  async editProjectTag(projectId, tagData) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/edit_tag`, tagData);
+    } catch (error) {
+      console.error('Failed to edit project tag:', error.message);
+      throw new Error('Failed to edit project tag in Taiga');
+    }
+  }
+
+  /**
+   * Delete a project tag
+   * @param {number} projectId - Project ID
+   * @param {string} tag - Tag name
+   * @returns {Promise<void>}
+   */
+  async deleteProjectTag(projectId, tag) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/delete_tag`, { tag });
+    } catch (error) {
+      console.error('Failed to delete project tag:', error.message);
+      throw new Error('Failed to delete project tag in Taiga');
+    }
+  }
+
+  /**
+   * Create a membership (add or invite a user to a project)
+   * @param {Object} membershipData - { project, role, username }
+   * @returns {Promise<Object>} - Created membership or invitation response
+   */
+  async createMembership(membershipData) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.post(API_ENDPOINTS.MEMBERSHIPS, membershipData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to create membership:', error.message);
+      throw new Error('Failed to create membership in Taiga');
+    }
+  }
+
+  /**
+   * Edit a membership (change the role)
+   * @param {number} membershipId - Membership ID
+   * @param {Object} updateData - Fields to update
+   * @returns {Promise<Object>} - Updated membership
+   */
+  async editMembership(membershipId, updateData) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.patch(`${API_ENDPOINTS.MEMBERSHIPS}/${membershipId}`, updateData);
+      return response.data;
+    } catch (error) {
+      console.error('Failed to edit membership:', error.message);
+      throw new Error('Failed to edit membership in Taiga');
+    }
+  }
+
+  /**
+   * Delete a membership (remove a user from a project)
+   * @param {number} membershipId - Membership ID
+   * @returns {Promise<void>}
+   */
+  async deleteMembership(membershipId) {
+    try {
+      const client = await createAuthenticatedClient();
+      await client.delete(`${API_ENDPOINTS.MEMBERSHIPS}/${membershipId}`);
+    } catch (error) {
+      console.error('Failed to delete membership:', error.message);
+      throw new Error('Failed to delete membership in Taiga');
+    }
+  }
+
+  /**
+   * List roles
+   * @returns {Promise<Array>} - List of roles
+   */
+  async listRoles() {
+    try {
+      const client = await createAuthenticatedClient();
+      const fetchPage = async (params) => {
+        return await client.get(API_ENDPOINTS.ROLES, { params });
+      };
+      return await fetchAllPaginated(fetchPage);
+    } catch (error) {
+      console.error('Failed to list roles:', error.message);
+      throw new Error('Failed to list roles from Taiga');
+    }
+  }
+
+  /**
+   * List users, optionally filtered by project
+   * @param {number} [projectId] - Project ID filter
+   * @returns {Promise<Array>} - List of users
+   */
+  async listUsers(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const baseParams = projectId ? { project: projectId } : {};
+      const fetchPage = async (params) => {
+        return await client.get(API_ENDPOINTS.USERS, {
+          params: {
+            ...baseParams,
+            ...params
+          }
+        });
+      };
+      return await fetchAllPaginated(fetchPage);
+    } catch (error) {
+      console.error('Failed to list users:', error.message);
+      throw new Error('Failed to list users from Taiga');
+    }
+  }
 }

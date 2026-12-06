@@ -158,6 +158,8 @@ export const API_ENDPOINTS = {
   WIKI: '/wiki',
   WIKI_ATTACHMENTS: '/wiki/attachments',
   MEMBERSHIPS: '/memberships',
+  USERS: '/users',
+  ROLES: '/roles',
 };
 
 export const RESPONSE_TEMPLATES = {

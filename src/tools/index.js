@@ -5,7 +5,7 @@
 
 // Import all tool modules
 import { authenticateTool } from './authTools.js';
-import { listProjectsTool, getProjectTool, listProjectMembersTool } from './projectTools.js';
+import { listProjectsTool, getProjectTool, listProjectMembersTool, createProjectTool, editProjectTool, getProjectStatsTool } from './projectTools.js';
 import { listUserStoriesTool, getUserStoryTool, createUserStoryTool, assignUserStoryToSprintTool, updateUserStoryStatusTool, updateUserStoryTool, deleteUserStoryTool, listUserStoryStatusesTool } from './userStoryTools.js';
 import { createTaskTool, listTasksTool, getTaskTool, editTaskTool, deleteTaskTool, listTaskStatusesTool } from './taskTools.js';
 import { listIssuesTool, getIssueTool, createIssueTool, addIssueToSprintTool, assignIssueTool, updateIssueStatusTool, editIssueTool, deleteIssueTool, listIssueStatusesTool, listIssueTypesTool, listIssuePrioritiesTool, listIssueSeveritiesTool } from './issueTools.js';
@@ -16,6 +16,9 @@ import { addCommentTool, listCommentsTool, editCommentTool, deleteCommentTool } 
 import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, deleteAttachmentTool } from './attachmentTools.js';
 import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool, deleteEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
+import { listProjectTagsTool, createProjectTagTool, editProjectTagTool, deleteProjectTagTool } from './tagTools.js';
+import { createMembershipTool, editMembershipTool, deleteMembershipTool, listRolesTool } from './membershipTools.js';
+import { listUsersTool } from './userTools.js';
 import { runWithAuthInfo } from '../auth/context.js';
 
 /**
@@ -32,7 +35,10 @@ export const toolRegistry = {
   projects: [
     listProjectsTool,
     getProjectTool,
-    listProjectMembersTool
+    listProjectMembersTool,
+    createProjectTool,
+    editProjectTool,
+    getProjectStatsTool
   ],
   
   // User story tools
@@ -133,6 +139,27 @@ export const toolRegistry = {
     updateWikiPageTool,
     deleteWikiPageTool,
     watchWikiPageTool
+  ],
+
+  // Tag management tools
+  tags: [
+    listProjectTagsTool,
+    createProjectTagTool,
+    editProjectTagTool,
+    deleteProjectTagTool
+  ],
+
+  // Membership and role tools
+  memberships: [
+    createMembershipTool,
+    editMembershipTool,
+    deleteMembershipTool,
+    listRolesTool
+  ],
+
+  // User tools
+  users: [
+    listUsersTool
   ]
 };
 

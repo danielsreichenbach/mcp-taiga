@@ -11,6 +11,7 @@ import {
   formatUserStoryList,
   formatDateTime,
   getSafeValue,
+  formatTags,
   createErrorResponse,
   createSuccessResponse
 } from '../utils.js';
@@ -72,7 +73,7 @@ export const getUserStoryTool = {
 📝 Description:
 ${getSafeValue(userStory.description, 'No description')}
 
-🏷️ Tags: ${getSafeValue(userStory.tags?.join(', '), 'No tags')}`;
+🏷️ Tags: ${getSafeValue(formatTags(userStory.tags), 'No tags')}`;
 
       return createSuccessResponse(storyDetails);
     } catch (error) {
@@ -236,7 +237,7 @@ export const updateUserStoryTool = {
 User Story: #${updatedStory.ref} - ${updatedStory.subject}
 Status: ${getSafeValue(updatedStory.status_extra_info?.name)}
 Points: ${updatedStory.points ?? 'None'}
-Tags: ${updatedStory.tags && updatedStory.tags.length > 0 ? updatedStory.tags.join(', ') : 'None'}`);
+Tags: ${formatTags(updatedStory.tags) || 'None'}`);
     } catch (error) {
       return createErrorResponse(`Failed to update user story: ${error.message}`);
     }

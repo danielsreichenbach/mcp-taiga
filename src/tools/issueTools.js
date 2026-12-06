@@ -12,6 +12,7 @@ import {
   formatIssueList,
   formatDateTime,
   getSafeValue,
+  formatTags,
   createErrorResponse,
   createSuccessResponse
 } from '../utils.js';
@@ -119,7 +120,7 @@ export const getIssueTool = {
 📝 Description:
 ${getSafeValue(issue.description, STATUS_LABELS.NO_DESCRIPTION)}
 
-🏷️ Tags: ${getSafeValue(issue.tags?.join(', '), STATUS_LABELS.NO_TAGS)}`;
+🏷️ Tags: ${getSafeValue(formatTags(issue.tags), STATUS_LABELS.NO_TAGS)}`;
 
       return createSuccessResponse(issueDetails);
     } catch (error) {
@@ -435,7 +436,7 @@ export const editIssueTool = {
 Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
 Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
 Assigned to: ${updatedIssue.assigned_to ? (updatedIssue.assigned_to_extra_info?.full_name || updatedIssue.assigned_to_extra_info?.username || 'Unknown user') : 'Unassigned'}
-Tags: ${updatedIssue.tags && updatedIssue.tags.length > 0 ? updatedIssue.tags.join(', ') : 'None'}`;
+Tags: ${formatTags(updatedIssue.tags) || 'None'}`;
 
       return createSuccessResponse(updateDetails);
     } catch (error) {

@@ -179,6 +179,17 @@ export function getSafeValue(value, defaultValue = STATUS_LABELS.UNKNOWN) {
 }
 
 /**
+ * Format a tags list for display.
+ * Taiga may return tags as strings or as [name, color] pairs.
+ * @param {Array} tags - Array of tags
+ * @returns {string} - Comma-separated tag names
+ */
+export function formatTags(tags) {
+  if (!tags || tags.length === 0) return '';
+  return tags.map(tag => Array.isArray(tag) ? tag[0] : tag).join(', ');
+}
+
+/**
  * Format project list for display
  * @param {Array} projects - Array of project objects
  * @returns {string} - Formatted project list

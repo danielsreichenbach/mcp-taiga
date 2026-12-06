@@ -769,18 +769,21 @@ export class TaigaService {
 
   /**
    * Edit a comment
-   * @param {number} commentId - ID of the comment  
+   * @param {string} itemType - Type of item ('issue', 'user_story', 'task')
+   * @param {number} itemId - ID of the item the comment belongs to
+   * @param {string} commentId - Comment ID (UUID from the history API)
    * @param {string} newComment - New comment content
-   * @returns {Promise<Object>} - Updated comment
+   * @returns {Promise<void>}
    */
-  async editComment(commentId, newComment) {
+  async editComment(itemType, itemId, commentId, newComment) {
     try {
       const client = await createAuthenticatedClient();
-      const response = await client.patch(`${API_ENDPOINTS.HISTORY}/edit-comment`, {
-        id: commentId,
-        comment: newComment
-      });
-      return response.data;
+      const objectType = this.getHistoryObjectType(itemType);
+      await client.post(
+        `${API_ENDPOINTS.HISTORY}/${objectType}/${itemId}/edit_comment`,
+        { comment: newComment },
+        { params: { id: commentId } }
+      );
     } catch (error) {
       console.error('Failed to edit comment:', error.message);
       throw new Error('Failed to edit comment in Taiga');
@@ -789,15 +792,20 @@ export class TaigaService {
 
   /**
    * Delete a comment
-   * @param {number} commentId - ID of the comment to delete
+   * @param {string} itemType - Type of item ('issue', 'user_story', 'task')
+   * @param {number} itemId - ID of the item the comment belongs to
+   * @param {string} commentId - Comment ID (UUID from the history API)
    * @returns {Promise<void>}
    */
-  async deleteComment(commentId) {
+  async deleteComment(itemType, itemId, commentId) {
     try {
       const client = await createAuthenticatedClient();
-      await client.delete(`${API_ENDPOINTS.HISTORY}/delete-comment`, {
-        data: { id: commentId }
-      });
+      const objectType = this.getHistoryObjectType(itemType);
+      await client.post(
+        `${API_ENDPOINTS.HISTORY}/${objectType}/${itemId}/delete_comment`,
+        {},
+        { params: { id: commentId } }
+      );
     } catch (error) {
       console.error('Failed to delete comment:', error.message);
       throw new Error('Failed to delete comment from Taiga');

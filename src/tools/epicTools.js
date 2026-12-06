@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { createSuccessResponse, createErrorResponse } from '../utils.js';
+import { createSuccessResponse, createErrorResponse, formatTags } from '../utils.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants.js';
 
 const taigaService = new TaigaService();
@@ -50,7 +50,7 @@ export const createEpicTool = {
         `- Color: ${result.color}\n` +
         `- Created: ${new Date(result.created_date).toLocaleString()}\n` +
         `${result.description ? `- Description: ${result.description}\n` : ''}` +
-        `${result.tags && result.tags.length > 0 ? `- Tags: ${result.tags.join(', ')}\n` : ''}`
+        `${result.tags && result.tags.length > 0 ? `- Tags: ${formatTags(result.tags)}\n` : ''}`
       );
     } catch (error) {
       console.error('Error creating epic:', error);
@@ -97,7 +97,7 @@ export const listEpicsTool = {
           `   - Created: ${createdDate}\n` +
           `   - Color: ${epic.color}\n` +
           `${epic.description ? `   - Description: ${epic.description.substring(0, 100)}${epic.description.length > 100 ? '...' : ''}\n` : ''}` +
-          `${epic.tags && epic.tags.length > 0 ? `   - Tags: ${epic.tags.join(', ')}\n` : ''}`
+          `${epic.tags && epic.tags.length > 0 ? `   - Tags: ${formatTags(epic.tags)}\n` : ''}`
         );
       }).join('\n');
 
@@ -151,7 +151,7 @@ export const getEpicTool = {
         `- Created: ${createdDate}\n` +
         `- Last modified: ${modifiedDate}\n\n` +
         `${epic.description ? `**Description**\n${epic.description}\n\n` : ''}` +
-        `${epic.tags && epic.tags.length > 0 ? `**Tags**\n${epic.tags.join(', ')}\n\n` : ''}` +
+        `${epic.tags && epic.tags.length > 0 ? `**Tags**\n${formatTags(epic.tags)}\n\n` : ''}` +
         `**Links**\n` +
         `- Taiga URL: ${epic.permalink || 'None'}`
       );

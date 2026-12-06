@@ -84,11 +84,17 @@ export const addCommentTool = {
         comment: comment
       };
 
-      // Send the comment to Taiga (via history API)
+      // Send the comment to Taiga (via the item's history API)
       const response = await taigaService.addComment(itemType, actualItem.id, commentData);
-      
+
+      // The PATCH response is the updated item, not the comment.
+      // Fetch the history to get the created comment entry.
+      const history = await taigaService.getItemHistory(itemType, actualItem.id);
+      const historyComments = filterCommentsFromHistory(history);
+      const entry = historyComments.find(c => c.comment === comment) || historyComments[0];
+
       // Format the response
-      const result = formatCommentResponse(response, 'added');
+      const result = entry ? formatCommentResponse(entry, 'added') : 'Comment added.';
       return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_ADDED}\n\n${result}`);
       
     } catch (error) {
@@ -143,18 +149,18 @@ export const listCommentsTool = {
 export const editCommentTool = {
   name: 'editComment',
   schema: {
-    commentId: z.number().describe('ID of the comment to edit'),
+    itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
+    itemId: z.number().describe('ID of the item the comment belongs to'),
+    commentId: z.string().describe('Comment ID (UUID shown by listComments)'),
     newComment: z.string().min(1).describe('New comment content')
   },
-  handler: async ({ commentId, newComment }) => {
+  handler: async ({ itemType, itemId, commentId, newComment }) => {
     try {
-      // Edit the comment
-      const response = await taigaService.editComment(commentId, newComment);
-      
-      // Format the response
-      const result = formatCommentResponse(response, 'edited');
-      return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_EDITED}\n\n${result}`);
-      
+      // Edit the comment (the API returns 204 with an empty body)
+      await taigaService.editComment(itemType, itemId, commentId, newComment);
+
+      return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_EDITED}\n\nComment ${commentId} edited successfully`);
+
     } catch (error) {
       if (error.response?.status === 404) {
         return createErrorResponse(ERROR_MESSAGES.COMMENT_NOT_FOUND);
@@ -170,15 +176,17 @@ export const editCommentTool = {
 export const deleteCommentTool = {
   name: 'deleteComment',
   schema: {
-    commentId: z.number().describe('ID of the comment to delete')
+    itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
+    itemId: z.number().describe('ID of the item the comment belongs to'),
+    commentId: z.string().describe('Comment ID (UUID shown by listComments)')
   },
-  handler: async ({ commentId }) => {
+  handler: async ({ itemType, itemId, commentId }) => {
     try {
-      // Delete the comment
-      await taigaService.deleteComment(commentId);
-      
-      return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_DELETED}\n\nComment #${commentId} deleted successfully`);
-      
+      // Delete the comment (the API returns 204 with an empty body)
+      await taigaService.deleteComment(itemType, itemId, commentId);
+
+      return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_DELETED}\n\nComment ${commentId} deleted successfully`);
+
     } catch (error) {
       if (error.response?.status === 404) {
         return createErrorResponse(ERROR_MESSAGES.COMMENT_NOT_FOUND);
@@ -199,7 +207,10 @@ function filterCommentsFromHistory(history) {
     // Taiga API returns type as number 1 for changes, not string 'change'
     entry.type === 1 && 
     entry.comment && 
-    entry.comment.trim().length > 0
+    entry.comment.trim().length > 0 &&
+    // Taiga soft-deletes comments; skip deleted or hidden ones
+    !entry.delete_comment_date &&
+    !entry.is_hidden
   );
 }
 
@@ -211,7 +222,7 @@ function formatCommentsList(comments, itemType, itemId) {
   output += `Total ${comments.length} comments\n\n`;
   
   comments.forEach((comment, index) => {
-    const user = comment.user?.full_name || comment.user?.username || 'Unknown user';
+    const user = comment.user?.name || comment.user?.full_name || comment.user?.username || 'Unknown user';
     const createdDate = formatDateTime(comment.created_at);
     const commentText = comment.comment || 'No content';
     
@@ -230,7 +241,7 @@ function formatCommentsList(comments, itemType, itemId) {
  * Format a single comment response
  */
 function formatCommentResponse(response, action) {
-  const user = response.user?.full_name || response.user?.username || 'Unknown user';
+  const user = response.user?.name || response.user?.full_name || response.user?.username || 'Unknown user';
   const createdDate = formatDateTime(response.created_at);
   const commentText = response.comment || 'No content';
   

@@ -32,19 +32,18 @@ export const createTaskTool = {
     try {
       const projectId = await resolveProjectId(projectIdentifier);
 
-      // Get user story ID if a reference number was provided
+      // Resolve the user story reference to a global ID.
+      // Accept "#123", "123" (reference number), or a plain global ID.
       let userStoryId = userStoryIdentifier;
-      if (userStoryIdentifier.startsWith('#')) {
-        // Remove the # prefix
-        const refNumber = userStoryIdentifier.substring(1);
-        // Get all user stories for the project
+      const cleanedRef = String(userStoryIdentifier).replace(/^#/, '');
+      if (!isNaN(cleanedRef)) {
         const userStories = await taigaService.listUserStories(projectId);
-        // Find the user story with the matching reference number
-        const userStory = userStories.find(us => us.ref.toString() === refNumber);
+        const userStory = userStories.find(us => us.ref.toString() === cleanedRef);
         if (userStory) {
           userStoryId = userStory.id;
         } else {
-          throw new Error(`User story with reference ${userStoryIdentifier} not found`);
+          // Not a reference in this project; treat the number as a global ID
+          userStoryId = parseInt(cleanedRef, 10);
         }
       }
 
@@ -139,7 +138,7 @@ Subject: ${getSafeValue(task.subject)}
 Description: ${getSafeValue(task.description) || 'No description'}
 Status: ${getSafeValue(task.status_extra_info?.name)}
 Assigned to: ${assignedNames}
-User Story: ${task.user_story ? `#${task.user_story}` : 'None'}
+User Story: ${task.user_story_extra_info?.ref ? `#${task.user_story_extra_info.ref}` : (task.user_story ? `ID ${task.user_story}` : 'None')}
 Project: ${getSafeValue(task.project_extra_info?.name)}
 Created: ${new Date(task.created_date).toLocaleString()}
 Modified: ${new Date(task.modified_date).toLocaleString()}`;

@@ -11,6 +11,18 @@ import { ERROR_MESSAGES, SUCCESS_MESSAGES, RESPONSE_TEMPLATES } from '../constan
 const taigaService = new TaigaService();
 
 /**
+ * Resolve a project identifier to its ID and name.
+ * resolveProjectId returns only the ID, so fetch the name separately.
+ * @param {string|number} project - Project ID, slug, or name
+ * @returns {Promise<{id: number, name: string}>}
+ */
+async function resolveProjectWithName(project) {
+  const projectId = await resolveProjectId(project);
+  const details = await taigaService.getProject(projectId);
+  return { id: projectId, name: details.name };
+}
+
+/**
  * Create Wiki Page tool
  * Creates a new Wiki page in a project
  */
@@ -31,7 +43,7 @@ export const createWikiPageTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }
@@ -80,7 +92,7 @@ export const listWikiPagesTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }
@@ -132,7 +144,7 @@ export const getWikiPageTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }
@@ -189,7 +201,7 @@ export const updateWikiPageTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }
@@ -247,7 +259,7 @@ export const deleteWikiPageTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }
@@ -302,7 +314,7 @@ export const watchWikiPageTool = {
       }
 
       // Resolve project to get project ID
-      const resolvedProject = await resolveProjectId(project);
+      const resolvedProject = await resolveProjectWithName(project);
       if (!resolvedProject) {
         return createErrorResponse(ERROR_MESSAGES.PROJECT_NOT_FOUND);
       }

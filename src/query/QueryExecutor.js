@@ -1,5 +1,4 @@
 /**
- * 查詢執行器
  * Query Executor for Advanced Search
  */
 
@@ -11,32 +10,32 @@ export class QueryExecutor {
   }
 
   /**
-   * 執行查詢
-   * @param {Object} query - 解析後的查詢對象
-   * @param {string} projectId - 項目ID
-   * @returns {Array} 過濾後的結果
+   * Execute query
+   * @param {Object} query - parsed query object
+   * @param {string} projectId - project ID
+   * @returns {Array} filtered results
    */
   async execute(query, projectId) {
     try {
-      // 根據查詢類型獲取數據
+      // Fetch data based on query type
       let data = await this.fetchData(query.type, projectId);
       
-      // 應用過濾器
+      // Apply filters
       if (query.filters && query.filters.length > 0) {
         data = this.applyFilters(data, query.filters, query.logic);
       }
       
-      // 應用排序
+      // Apply sorting
       if (query.orderBy) {
         data = this.applySorting(data, query.orderBy);
       }
       
-      // 應用分組
+      // Apply grouping
       if (query.groupBy) {
         data = this.applyGrouping(data, query.groupBy);
       }
       
-      // 應用限制
+      // Apply limit
       if (query.limit) {
         data = data.slice(0, query.limit);
       }
@@ -49,12 +48,12 @@ export class QueryExecutor {
       };
       
     } catch (error) {
-      throw new Error(`查詢執行失敗: ${error.message}`);
+      throw new Error(`Query execution failed: ${error.message}`);
     }
   }
 
   /**
-   * 根據類型獲取數據
+   * Fetch data by type
    */
   async fetchData(type, projectId) {
     switch (type) {
@@ -63,15 +62,15 @@ export class QueryExecutor {
       case 'USER_STORY':
         return await this.taigaService.listUserStories(projectId);
       case 'TASK':
-        // 獲取所有任務（需要遍歷用戶故事）
+        // Fetch all tasks (need to iterate over user stories)
         return await this.fetchAllTasks(projectId);
       default:
-        throw new Error(`不支持的數據類型: ${type}`);
+        throw new Error(`Unsupported data type: ${type}`);
     }
   }
 
   /**
-   * 獲取所有任務
+   * Fetch all tasks
    */
   async fetchAllTasks(projectId) {
     const userStories = await this.taigaService.listUserStories(projectId);
@@ -82,7 +81,7 @@ export class QueryExecutor {
         const tasks = await this.taigaService.listTasks(story.id);
         allTasks.push(...tasks);
       } catch (error) {
-        console.warn(`無法獲取用戶故事 ${story.id} 的任務:`, error.message);
+        console.warn(`Failed to get tasks for user story ${story.id}:`, error.message);
       }
     }
     
@@ -90,7 +89,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 應用過濾器
+   * Apply filters
    */
   applyFilters(data, filters, logic = 'AND') {
     return data.filter(item => {
@@ -103,7 +102,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 評估單個過濾條件
+   * Evaluate a single filter
    */
   evaluateFilter(item, filter) {
     const { field, operator, value } = filter;
@@ -156,16 +155,16 @@ export class QueryExecutor {
         return this.isEmpty(itemValue);
       
       default:
-        console.warn(`不支持的操作符: ${operator}`);
+        console.warn(`Unsupported operator: ${operator}`);
         return true;
     }
   }
 
   /**
-   * 獲取字段值
+   * Get field value
    */
   getFieldValue(item, field) {
-    // 處理嵌套字段訪問
+    // Handle nested field access
     const fieldPath = field.split('.');
     let value = item;
     
@@ -181,14 +180,14 @@ export class QueryExecutor {
   }
 
   /**
-   * 相等比較
+   * Equality comparison
    */
   compareEqual(itemValue, queryValue) {
     if (itemValue === null || itemValue === undefined) {
       return queryValue === null || queryValue === 'null';
     }
     
-    // 字符串比較（不區分大小寫）
+    // String comparison (case-insensitive)
     if (typeof itemValue === 'string' && typeof queryValue === 'string') {
       return itemValue.toLowerCase() === queryValue.toLowerCase();
     }
@@ -197,7 +196,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 大於比較
+   * Greater than comparison
    */
   compareGreater(itemValue, queryValue, orEqual = false) {
     const numericItem = this.toNumeric(itemValue);
@@ -207,7 +206,7 @@ export class QueryExecutor {
       return orEqual ? numericItem >= numericQuery : numericItem > numericQuery;
     }
     
-    // 日期比較
+    // Date comparison
     const dateItem = this.toDate(itemValue);
     const dateQuery = this.toDate(queryValue);
     
@@ -215,12 +214,12 @@ export class QueryExecutor {
       return orEqual ? dateItem >= dateQuery : dateItem > dateQuery;
     }
     
-    // 字符串比較
+    // String comparison
     return orEqual ? itemValue >= queryValue : itemValue > queryValue;
   }
 
   /**
-   * 小於比較
+   * Less than comparison
    */
   compareLess(itemValue, queryValue, orEqual = false) {
     const numericItem = this.toNumeric(itemValue);
@@ -230,7 +229,7 @@ export class QueryExecutor {
       return orEqual ? numericItem <= numericQuery : numericItem < numericQuery;
     }
     
-    // 日期比較
+    // Date comparison
     const dateItem = this.toDate(itemValue);
     const dateQuery = this.toDate(queryValue);
     
@@ -238,12 +237,12 @@ export class QueryExecutor {
       return orEqual ? dateItem <= dateQuery : dateItem < dateQuery;
     }
     
-    // 字符串比較
+    // String comparison
     return orEqual ? itemValue <= queryValue : itemValue < queryValue;
   }
 
   /**
-   * 包含比較
+   * Contains comparison
    */
   compareContains(itemValue, queryValue) {
     if (!itemValue || !queryValue) return false;
@@ -255,7 +254,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 開頭匹配
+   * Starts with match
    */
   compareStartsWith(itemValue, queryValue) {
     if (!itemValue || !queryValue) return false;
@@ -267,7 +266,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 結尾匹配
+   * Ends with match
    */
   compareEndsWith(itemValue, queryValue) {
     if (!itemValue || !queryValue) return false;
@@ -279,7 +278,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 模糊匹配
+   * Fuzzy match
    */
   compareFuzzy(itemValue, queryValue) {
     if (!itemValue || !queryValue) return false;
@@ -287,13 +286,13 @@ export class QueryExecutor {
     const itemStr = String(itemValue).toLowerCase();
     const queryStr = String(queryValue).toLowerCase();
     
-    // 簡單的模糊匹配實現
+    // Simple fuzzy match implementation
     const words = queryStr.split(/\s+/);
     return words.every(word => itemStr.includes(word));
   }
 
   /**
-   * 包含於數組
+   * Array containment check
    */
   compareIn(itemValue, queryValue) {
     if (!Array.isArray(queryValue)) return false;
@@ -306,7 +305,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 檢查是否為空
+   * Check if empty
    */
   isEmpty(value) {
     if (value === null || value === undefined) return true;
@@ -317,7 +316,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 轉換為數值
+   * Convert to numeric value
    */
   toNumeric(value) {
     if (typeof value === 'number') return value;
@@ -329,7 +328,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 轉換為日期
+   * Convert to date
    */
   toDate(value) {
     if (value instanceof Date) return value;
@@ -344,7 +343,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 應用排序
+   * Apply sorting
    */
   applySorting(data, orderBy) {
     const { field, direction } = orderBy;
@@ -355,7 +354,7 @@ export class QueryExecutor {
       
       let comparison = 0;
       
-      // 處理 null/undefined 值
+      // Handle null/undefined values
       if (valueA === null || valueA === undefined) {
         comparison = valueB === null || valueB === undefined ? 0 : -1;
       } else if (valueB === null || valueB === undefined) {
@@ -373,7 +372,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 應用分組
+   * Apply grouping
    */
   applyGrouping(data, groupByField) {
     const grouped = {};
@@ -389,7 +388,7 @@ export class QueryExecutor {
       grouped[groupKey].push(item);
     });
     
-    // 轉換為數組格式，包含統計信息
+    // Convert to array format with statistics
     return Object.entries(grouped).map(([key, items]) => ({
       groupValue: key,
       count: items.length,
@@ -398,7 +397,7 @@ export class QueryExecutor {
   }
 
   /**
-   * 獲取查詢執行統計
+   * Get query execution statistics
    */
   getExecutionStats(startTime, endTime, originalCount, filteredCount) {
     return {

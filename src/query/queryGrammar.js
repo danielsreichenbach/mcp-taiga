@@ -1,37 +1,36 @@
 /**
- * 高級查詢語法規範和操作符定義
  * Advanced Query Grammar and Operators for Taiga MCP Server
  */
 
-// 支持的字段類型
+// Supported field types
 export const FIELD_TYPES = {
-  // Issue 字段
+  // Issue fields
   ISSUE: {
-    subject: 'string',      // 標題
-    description: 'string',  // 描述
-    status: 'enum',        // 狀態
-    priority: 'enum',      // 優先級
-    type: 'enum',          // 類型
-    severity: 'enum',      // 嚴重性
-    assignee: 'string',    // 指派人
-    reporter: 'string',    // 回報人
-    tags: 'array',         // 標籤
-    created: 'date',       // 創建時間
-    updated: 'date',       // 更新時間
-    closed: 'date',        // 關閉時間
-    due_date: 'date',      // 到期時間
-    ref: 'number',         // 引用編號
-    milestone: 'string'    // 里程碑/Sprint
+    subject: 'string',      // Title
+    description: 'string',  // Description
+    status: 'enum',        // Status
+    priority: 'enum',      // Priority
+    type: 'enum',          // Type
+    severity: 'enum',      // Severity
+    assignee: 'string',    // Assigned users
+    reporter: 'string',    // Reporter
+    tags: 'array',         // Tags
+    created: 'date',       // Created
+    updated: 'date',       // Modified
+    closed: 'date',        // Closed
+    due_date: 'date',      // Due date
+    ref: 'number',         // Reference number
+    milestone: 'string'    // Milestone (sprint)
   },
   
-  // User Story 字段
+  // User Story fields
   USER_STORY: {
     subject: 'string',
     description: 'string', 
     status: 'enum',
-    points: 'number',      // 故事點數
+    points: 'number',      // Points
     assignee: 'string',
-    owner: 'string',       // 所有者
+    owner: 'string',       // Owner
     tags: 'array',
     created: 'date',
     updated: 'date',
@@ -39,13 +38,13 @@ export const FIELD_TYPES = {
     milestone: 'string'
   },
   
-  // Task 字段
+  // Task fields
   TASK: {
     subject: 'string',
     description: 'string',
     status: 'enum', 
     assignee: 'string',
-    user_story: 'string',  // 關聯的用戶故事
+    user_story: 'string',  // Linked user story
     tags: 'array',
     created: 'date',
     updated: 'date',
@@ -53,54 +52,54 @@ export const FIELD_TYPES = {
   }
 };
 
-// 比較操作符
+// Comparison operators
 export const OPERATORS = {
-  // 相等比較
+  // Equality comparison
   EQUAL: '=',
   NOT_EQUAL: '!=',
   
-  // 數值比較
+  // Numeric comparison
   GREATER_THAN: '>',
   GREATER_EQUAL: '>=', 
   LESS_THAN: '<',
   LESS_EQUAL: '<=',
   
-  // 範圍查詢
-  RANGE: '..',           // 例如: points:3..8
+  // Range queries
+  RANGE: '..',           // e.g.: points:3..8
   
-  // 字符串匹配
+  // String matching
   CONTAINS: 'contains',  // description:contains:"API"
-  STARTS_WITH: 'starts', // subject:starts:"修復"
+  STARTS_WITH: 'starts', // subject:starts:"fix"
   ENDS_WITH: 'ends',     // subject:ends:"Bug"
-  FUZZY: '~',           // subject:~"登入"
-  WILDCARD: '*',        // subject:*登入*
+  FUZZY: '~',           // subject:~"login"
+  WILDCARD: '*',        // subject:*login*
   
-  // 數組操作
+  // Array operations
   IN: 'in',             // tags:in:[frontend,backend]
   NOT_IN: 'not_in',     // tags:not_in:[deprecated]
   
-  // 存在性檢查
+  // Existence checks
   EXISTS: 'exists',     // assignee:exists
   NULL: 'null',         // assignee:null
   EMPTY: 'empty'        // tags:empty
 };
 
-// 邏輯操作符
+// Logic operators
 export const LOGIC_OPERATORS = {
   AND: 'AND',
   OR: 'OR', 
   NOT: 'NOT'
 };
 
-// 排序方向
+// Sort directions
 export const SORT_DIRECTIONS = {
   ASC: 'ASC',
   DESC: 'DESC'
 };
 
-// 預定義的時間關鍵字
+// Predefined time keywords
 export const TIME_KEYWORDS = {
-  // 相對時間
+  // Relative time
   today: () => new Date(),
   yesterday: () => new Date(Date.now() - 24 * 60 * 60 * 1000),
   this_week: () => getThisWeekStart(),
@@ -108,7 +107,7 @@ export const TIME_KEYWORDS = {
   this_month: () => getThisMonthStart(),
   last_month: () => getLastMonthStart(),
   
-  // 相對時間範圍
+  // Relative time ranges
   '1d': () => new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
   '3d': () => new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
   '7d': () => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
@@ -116,23 +115,23 @@ export const TIME_KEYWORDS = {
   '90d': () => new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
 };
 
-// 狀態枚舉值 (根據 Taiga 實際狀態)
+// Status enum values (based on actual Taiga statuses)
 export const STATUS_VALUES = {
   ISSUE: ['new', 'in-progress', 'ready-for-test', 'closed', 'needs-info', 'rejected'],
   USER_STORY: ['new', 'in-progress', 'ready-for-test', 'done'],
   TASK: ['new', 'in-progress', 'ready-for-test', 'closed']
 };
 
-// 優先級枚舉值
+// Priority enum values
 export const PRIORITY_VALUES = ['low', 'normal', 'high', 'urgent'];
 
-// 類型枚舉值
+// Type enum values
 export const TYPE_VALUES = ['bug', 'feature', 'enhancement', 'task', 'story'];
 
-// 嚴重性枚舉值  
+// Severity enum values  
 export const SEVERITY_VALUES = ['minor', 'normal', 'important', 'critical'];
 
-// 查詢語法範例
+// Query syntax examples
 export const QUERY_EXAMPLES = {
   basic: [
     'status:open',
@@ -149,7 +148,7 @@ export const QUERY_EXAMPLES = {
   ],
   
   text_search: [
-    'subject:contains:"登入"',
+    'subject:contains:"login"',
     'description:*API*',
     'subject:~"bug"',
     'tags:frontend'
@@ -176,11 +175,11 @@ export const QUERY_EXAMPLES = {
   ]
 };
 
-// 輔助函數
+// Helper functions
 function getThisWeekStart() {
   const now = new Date();
   const day = now.getDay();
-  const diff = now.getDate() - day + (day === 0 ? -6 : 1); // 週一開始
+  const diff = now.getDate() - day + (day === 0 ? -6 : 1); // week starts on Monday
   return new Date(now.setDate(diff));
 }
 
@@ -199,19 +198,19 @@ function getLastMonthStart() {
   return new Date(now.getFullYear(), now.getMonth() - 1, 1);
 }
 
-// 語法驗證規則
+// Syntax validation rules
 export const VALIDATION_RULES = {
-  // 字段名驗證
+  // Field name validation
   isValidField: (field, type) => {
     return FIELD_TYPES[type] && Object.keys(FIELD_TYPES[type]).includes(field);
   },
   
-  // 操作符驗證
+  // Operator validation
   isValidOperator: (operator) => {
     return Object.values(OPERATORS).includes(operator);
   },
   
-  // 值類型驗證
+  // Value type validation
   isValidValue: (field, value, type) => {
     const fieldType = FIELD_TYPES[type][field];
     
@@ -223,14 +222,14 @@ export const VALIDATION_RULES = {
       case 'date':
         return !isNaN(Date.parse(value)) || TIME_KEYWORDS[value];
       case 'enum':
-        // 根據字段檢查枚舉值
+        // Check enum values by field
         if (field === 'status') return STATUS_VALUES[type].includes(value);
         if (field === 'priority') return PRIORITY_VALUES.includes(value);
         if (field === 'type') return TYPE_VALUES.includes(value);
         if (field === 'severity') return SEVERITY_VALUES.includes(value);
         return true;
       case 'array':
-        return true; // 標籤可以是任意字符串
+        return true; // Tags can be any string
       default:
         return true;
     }

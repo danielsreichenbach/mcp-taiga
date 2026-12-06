@@ -565,11 +565,11 @@ export class TaigaService {
     try {
       const client = await createAuthenticatedClient();
       
-      // 首先获取当前项目版本（必需用于版本控制）
+      // First get the current item version (required for version control)
       const currentVersion = await this.getItemVersion(itemType, itemId);
       
-      // Taiga使用歷史API來處理評論
-      // 通過更新項目並添加評論來創建評論記錄
+      // Taiga uses the history API to handle comments
+      // Create the comment record by updating the item and adding the comment
       const endpoint = this.getItemEndpoint(itemType);
       
       const updateData = {
@@ -580,7 +580,7 @@ export class TaigaService {
       const response = await client.patch(`${endpoint}/${itemId}`, updateData);
       return response.data;
     } catch (error) {
-      // 提供更具体的错误信息
+      // Provide more specific error information
       if (error.response?.status === 400) {
         const errorMsg = error.response?.data?.version ? 
           'Version parameter is invalid. The item may have been modified by another user.' :
@@ -705,7 +705,7 @@ export class TaigaService {
       const version = response.data.version;
       
       if (typeof version !== 'number') {
-        return 1; // 默認版本
+        return 1; // Default version
       }
       
       return version;
@@ -766,22 +766,22 @@ export class TaigaService {
       const formData = new FormData();
       formData.append('object_id', itemId.toString());
       
-      // Append file buffer - 使用更簡單的格式
-      // 某些版本的 form-data 可能對第三個參數格式敏感
+      // Append file buffer - use a simpler format
+      // Some versions of form-data may be sensitive to the third argument format
       formData.append('attached_file', fileBuffer, fileName);
       
       if (description) {
         formData.append('description', description);
       }
       
-      // 嘗試添加項目ID（可能是必需的）
+      // Try to add the project ID (may be required)
       try {
         const itemData = await this.getItemData(itemType, itemId);
         if (itemData && itemData.project) {
           formData.append('project', itemData.project.toString());
         }
       } catch (projectError) {
-        // 靜默忽略項目ID獲取失敗，繼續上傳
+        // Silently ignore project ID fetch failure and continue the upload
       }
 
       // Use axios with FormData (client already has auth headers)

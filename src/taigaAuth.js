@@ -458,7 +458,7 @@ async function loginWithConfiguredMode() {
         throw new Error('TAIGA_AUTH_TOKEN is expired. Provide a new Taiga auth token.');
       }
       authToken = token;
-      taigaRefreshToken = null;
+      taigaRefreshToken = process.env.TAIGA_AUTH_REFRESH_TOKEN || null;
       tokenExpiration = expiry || Date.now() + DEFAULT_TOKEN_TTL_MS;
       activeMode = 'token';
       return authToken;

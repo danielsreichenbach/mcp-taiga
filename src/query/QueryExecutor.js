@@ -20,9 +20,13 @@ export class QueryExecutor {
       // Fetch data based on query type
       let data = await this.fetchData(query.type, projectId);
       
+      // Resolve filters that the list payload cannot answer (description is
+      // not part of the list response) via Taiga's full-text search endpoint.
+      const remoteMatches = await this.resolveRemoteFilters(query, projectId);
+      
       // Apply filters
       if (query.filters && query.filters.length > 0) {
-        data = this.applyFilters(data, query.filters, query.logic);
+        data = this.applyFilters(data, query.filters, query.logic, remoteMatches);
       }
       
       // Apply sorting
@@ -90,22 +94,64 @@ export class QueryExecutor {
 
   /**
    * Apply filters
+   * @param {Array} data - Items to filter
+   * @param {Array} filters - Filter definitions
+   * @param {string} logic - AND or OR
+   * @param {Map} remoteMatches - Optional filter -> Set of matching item ids
+   *   for filters resolved server-side
+   * @returns {Array} filtered items
    */
-  applyFilters(data, filters, logic = 'AND') {
+  applyFilters(data, filters, logic = 'AND', remoteMatches = null) {
     return data.filter(item => {
       if (logic === 'OR') {
-        return filters.some(filter => this.matchFilter(item, filter));
+        return filters.some(filter => this.matchFilter(item, filter, remoteMatches));
       } else {
-        return filters.every(filter => this.matchFilter(item, filter));
+        return filters.every(filter => this.matchFilter(item, filter, remoteMatches));
       }
     });
   }
 
   /**
-   * Match a single filter, honoring the negated flag
+   * Resolve filters for fields the list payload does not carry.
+   * The issue/user story/task list endpoints omit `description`, so those
+   * filters are matched server-side via Taiga's full-text search endpoint,
+   * which covers subject, description, and tags. The result is a superset
+   * of a strict description match.
+   * @param {Object} query - parsed query object
+   * @param {string} projectId - project ID
+   * @returns {Promise<Map>} filter -> Set of matching item ids
    */
-  matchFilter(item, filter) {
-    const result = this.evaluateFilter(item, filter);
+  async resolveRemoteFilters(query, projectId) {
+    const matches = new Map();
+    const remoteFilters = (query.filters || []).filter(f => f.field === 'description');
+    if (remoteFilters.length === 0) return matches;
+
+    const typeKeyMap = { ISSUE: 'issues', USER_STORY: 'userstories', TASK: 'tasks' };
+    const typeKey = typeKeyMap[query.type] || 'issues';
+
+    for (const filter of remoteFilters) {
+      if (filter.operator !== OPERATORS.CONTAINS) {
+        throw new Error(
+          `description:${filter.operator} is not supported - Taiga's search API matches text only, use description:contains`
+        );
+      }
+      const results = await this.taigaService.searchText(projectId, String(filter.value), typeKey);
+      matches.set(filter, new Set((results || []).map(item => item.id)));
+    }
+    return matches;
+  }
+
+  /**
+   * Match a single filter, honoring the negated flag and server-resolved
+   * filters
+   */
+  matchFilter(item, filter, remoteMatches = null) {
+    let result;
+    if (remoteMatches && remoteMatches.has(filter)) {
+      result = remoteMatches.get(filter).has(item.id);
+    } else {
+      result = this.evaluateFilter(item, filter);
+    }
     return filter.negated ? !result : result;
   }
 

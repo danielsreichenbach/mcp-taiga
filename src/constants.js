@@ -141,6 +141,7 @@ export const API_ENDPOINTS = {
   USER_STORIES: '/userstories',
   TASKS: '/tasks',
   ISSUES: '/issues',
+  SEARCH: '/search',
   MILESTONES: '/milestones',
   USER_STORY_STATUSES: '/userstory-statuses',
   TASK_STATUSES: '/task-statuses',

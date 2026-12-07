@@ -341,6 +341,30 @@ export class TaigaService {
   }
 
   /**
+   * Full-text search within a project. Taiga searches subject, description,
+   * and tags, and groups the response by resource type.
+   * @param {string} projectId - Project ID
+   * @param {string} text - Search text
+   * @param {string} typeKey - Response key to return: issues, userstories, or tasks
+   * @returns {Promise<Array>} - Matching items of the requested type
+   */
+  async searchText(projectId, text, typeKey = 'issues') {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(API_ENDPOINTS.SEARCH, {
+        params: { project: projectId, text, get_all: true }
+      });
+      const data = response.data;
+      // Older API versions return a flat list instead of a grouped object.
+      if (Array.isArray(data)) return data;
+      return data?.[typeKey] || [];
+    } catch (error) {
+      console.error('Failed to search Taiga:', error.message);
+      throw new Error('Failed to search Taiga');
+    }
+  }
+
+  /**
    * List issues for a project
    * @param {string} projectId - Project ID
    * @returns {Promise<Array>} - List of issues

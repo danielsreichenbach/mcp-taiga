@@ -7,6 +7,8 @@
  * - square-bracket array values (tags:in:[a,b]) were not supported
  * - NOT was silently ignored
  * - quoted values were cut at the first space ("a b" -> "a)
+ * - description filters silently matched nothing (the list payload carries
+ *   no description); they now resolve via Taiga's full-text search endpoint
  */
 
 import { QueryParser } from '../src/query/QueryParser.js';
@@ -264,6 +266,109 @@ function parse(query, type = 'ISSUE') {
     'executor: multi-word contains',
     filtered.length === 1 && filtered[0].subject === 'Upgrade to Example Product 9',
     JSON.stringify(filtered)
+  );
+}
+
+// 20. Executor: description filters resolve server-side via searchText
+{
+  const calls = [];
+  const service = {
+    listIssues: async () => [
+      { id: 1, ref: 101, subject: 'a' },
+      { id: 2, ref: 102, subject: 'b' },
+      { id: 3, ref: 103, subject: 'c' },
+    ],
+    searchText: async (projectId, text, typeKey) => {
+      calls.push({ projectId, text, typeKey });
+      return [{ id: 1 }, { id: 3 }];
+    },
+  };
+  const executor = new QueryExecutor(service);
+  const q = parse('description:contains:"Example"', 'ISSUE');
+  const result = await executor.execute(q, 122);
+  const ids = result.results.map(i => i.id);
+  assert(
+    'executor: description filter via searchText',
+    ids.length === 2 && ids[0] === 1 && ids[1] === 3 &&
+      calls.length === 1 && calls[0].text === 'Example' && calls[0].typeKey === 'issues',
+    JSON.stringify({ ids, calls })
+  );
+}
+
+// 21. Executor: NOT description:contains excludes the search matches
+{
+  const service = {
+    listIssues: async () => [
+      { id: 1, subject: 'a' },
+      { id: 2, subject: 'b' },
+    ],
+    searchText: async () => [{ id: 1 }],
+  };
+  const executor = new QueryExecutor(service);
+  const q = parse('NOT description:contains:"Example"', 'ISSUE');
+  const result = await executor.execute(q, 122);
+  assert(
+    'executor: NOT description excludes search matches',
+    result.results.length === 1 && result.results[0].id === 2,
+    JSON.stringify(result.results.map(i => i.id))
+  );
+}
+
+// 22. Executor: description filter works under OR logic
+{
+  const service = {
+    listIssues: async () => [
+      { id: 1, status: 'new' },
+      { id: 2, status: 'closed' },
+      { id: 3, status: 'new' },
+    ],
+    searchText: async () => [{ id: 1 }],
+  };
+  const executor = new QueryExecutor(service);
+  const q = parse('description:contains:"Example" OR status:closed', 'ISSUE');
+  const result = await executor.execute(q, 122);
+  const ids = result.results.map(i => i.id).sort();
+  assert(
+    'executor: description OR status',
+    ids.length === 2 && ids[0] === 1 && ids[1] === 2,
+    JSON.stringify(ids)
+  );
+}
+
+// 23. Executor: non-contains description operators are rejected with guidance
+{
+  const service = {
+    listIssues: async () => [],
+    searchText: async () => { throw new Error('searchText must not be called'); },
+  };
+  const executor = new QueryExecutor(service);
+  const q = parse('description:starts:"Example"', 'ISSUE');
+  let errMsg = '';
+  try {
+    await executor.execute(q, 122);
+  } catch (e) {
+    errMsg = e.message;
+  }
+  assert(
+    'executor: description:starts rejected with guidance',
+    /description:contains/.test(errMsg),
+    errMsg
+  );
+}
+
+// 24. Executor: queries without description never hit the search endpoint
+{
+  const service = {
+    listIssues: async () => [{ id: 1, subject: 'Example stuff' }],
+    searchText: async () => { throw new Error('searchText must not be called'); },
+  };
+  const executor = new QueryExecutor(service);
+  const q = parse('subject:contains:"Example"', 'ISSUE');
+  const result = await executor.execute(q, 122);
+  assert(
+    'executor: no searchText call without description filter',
+    result.results.length === 1,
+    ''
   );
 }
 

@@ -39,25 +39,29 @@ export async function resolveIssue(issueIdentifier, projectIdentifier) {
     return await taigaService.getIssueByRef(ref, projectId);
   }
   
-  // For pure numbers, try both approaches: first as ID, then as reference number
+  // For pure numbers: ambiguous between global issue ID and per-project ref.
+  // When a project is given, prefer the ref lookup: bare numbers copied from
+  // the Taiga UI are almost always refs, and a global ID with the same value
+  // points at an unrelated issue. Fall back to the ID lookup if no ref matches.
   if (/^\d+$/.test(issueIdentifier)) {
-    // First try as direct Issue ID
+    if (projectIdentifier) {
+      const projectId = await resolveProjectId(projectIdentifier);
+      try {
+        return await taigaService.getIssueByRef(issueIdentifier, projectId);
+      } catch (refError) {
+        try {
+          return await taigaService.getIssue(issueIdentifier);
+        } catch (error) {
+          throw new Error(`Issue not found by reference number "#${issueIdentifier}" in project or by ID "${issueIdentifier}". Original errors: Ref lookup: ${refError.message}, ID lookup: ${error.message}`);
+        }
+      }
+    }
+
+    // No project identifier available, can only try ID
     try {
       return await taigaService.getIssue(issueIdentifier);
     } catch (error) {
-      // If that fails and we have a project identifier, try as reference number
-      if (projectIdentifier) {
-        try {
-          const projectId = await resolveProjectId(projectIdentifier);
-          return await taigaService.getIssueByRef(issueIdentifier, projectId);
-        } catch (refError) {
-          // If both fail, throw a more helpful error
-          throw new Error(`Issue not found by ID "${issueIdentifier}" or reference number "#${issueIdentifier}" in project. Original errors: ID lookup: ${error.message}, Ref lookup: ${refError.message}`);
-        }
-      } else {
-        // No project identifier available, can only try ID
-        throw new Error(`Issue ID "${issueIdentifier}" not found. If this is a reference number, please provide projectIdentifier or use "#${issueIdentifier}" format.`);
-      }
+      throw new Error(`Issue ID "${issueIdentifier}" not found. If this is a reference number, please provide projectIdentifier or use "#${issueIdentifier}" format.`);
     }
   }
   

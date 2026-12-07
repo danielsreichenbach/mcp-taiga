@@ -10,6 +10,9 @@ import {
   VALIDATION_RULES,
   FIELD_TYPES
 } from './queryGrammar.js';
+import { createLogger } from '../logger.js';
+
+const logger = createLogger('query');
 
 export class QueryParser {
   constructor() {
@@ -33,6 +36,12 @@ export class QueryParser {
     this.position = 0;
     this.negateNext = false;
     this.dataType = type;
+
+    // A query that yields no tokens (e.g. whitespace only) would otherwise
+    // parse into zero filters and silently return every item.
+    if (this.tokens.length === 0) {
+      throw new Error('Query string cannot be empty');
+    }
 
     const query = {
       filters: [],
@@ -69,11 +78,28 @@ export class QueryParser {
     while ((match = regex.exec(queryString)) !== null) {
       if (match[1] && match[4]) {
         // Field query: field:operator:value
+        let operator = match[2] || match[3] || '=';
+        let value = this.parseValue(match[4]);
+
+        // No-value operators (field:exists, field:null, field:empty) have no
+        // second colon. Treat the bare keyword as the operator, not a value.
+        if (!match[2] && !match[3]) {
+          const keyword = match[4].toLowerCase();
+          if (keyword === 'exists' || keyword === 'null' || keyword === 'empty') {
+            operator = keyword;
+            value = null;
+          } else if (/^\*[^*]+\*$/.test(match[4])) {
+            // Wildcard match (field:*text*) is a contains match.
+            operator = 'contains';
+            value = match[4].slice(1, -1);
+          }
+        }
+
         tokens.push({
           type: 'FIELD_QUERY',
           field: match[1].toLowerCase(),
-          operator: match[2] || match[3] || '=',
-          value: this.parseValue(match[4])
+          operator,
+          value
         });
       } else if (match[5]) {
         // Logic operator or keyword
@@ -194,8 +220,12 @@ export class QueryParser {
           this.parseParentheses(query, token);
           break;
         default:
-          this.position++;
-          break;
+          // Unrecognized input (e.g. Taiga UI syntax like subject~"x") lands
+          // here as a VALUE token. Skipping it would silently return
+          // unfiltered results; fail loudly instead.
+          throw new Error(
+            `Unexpected token: ${token.value}. Use the grammar field:operator:value, e.g. subject:contains:"text" or subject:~"text"`
+          );
       }
     }
   }
@@ -221,7 +251,7 @@ export class QueryParser {
 
     // Validate value
     if (!VALIDATION_RULES.isValidValue(field, value, this.dataType)) {
-      console.warn(`The value for field ${field} may be invalid: ${value}`);
+      logger.debug(`The value for field ${field} may be invalid: ${value}`);
     }
 
     query.filters.push({

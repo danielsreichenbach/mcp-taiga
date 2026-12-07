@@ -9,6 +9,9 @@
  * - quoted values were cut at the first space ("a b" -> "a)
  * - description filters silently matched nothing (the list payload carries
  *   no description); they now resolve via Taiga's full-text search endpoint
+ * - query field names did not map to Taiga payload names (assignee, tags,
+ *   created/updated, points, user_story), so those filters matched nothing
+ * - task searches passed a user story id to the project task endpoint
  */
 
 import { QueryParser } from '../src/query/QueryParser.js';
@@ -369,6 +372,178 @@ function parse(query, type = 'ISSUE') {
     'executor: no searchText call without description filter',
     result.results.length === 1,
     ''
+  );
+}
+
+// 25. No-value operators (field:exists, field:null, field:empty) parse as
+// operators, not as the literal value
+{
+  const exists = parse('assignee:exists').filters[0];
+  const nul = parse('tags:null').filters[0];
+  const empty = parse('tags:empty').filters[0];
+  assert(
+    'parser: no-value operators',
+    exists && exists.operator === 'exists' &&
+      nul && nul.operator === 'null' &&
+      empty && empty.operator === 'empty',
+    JSON.stringify([exists, nul, empty])
+  );
+}
+
+// 26. Executor: assignee resolves assigned_to_extra_info (username, display
+// name, email, id); the raw `assignee` field does not exist in Taiga
+{
+  const executor = new QueryExecutor({});
+  const data = [
+    {
+      id: 1,
+      assigned_to: 7,
+      assigned_to_extra_info: {
+        id: 7,
+        username: 'testuser',
+        full_name: 'Example Person',
+        full_name_display: 'Example Person',
+        email: 'testuser@example.com',
+      },
+    },
+    { id: 2, assigned_to: null, assigned_to_extra_info: null },
+  ];
+  const byUsername = executor.applyFilters(data, parse('assignee:testuser').filters);
+  const byDisplayName = executor.applyFilters(data, parse('assignee:"Example Person"').filters);
+  const byEmail = executor.applyFilters(data, parse('assignee:testuser@example.com').filters);
+  assert(
+    'executor: assignee filter',
+    byUsername.length === 1 && byUsername[0].id === 1 &&
+      byDisplayName.length === 1 && byDisplayName[0].id === 1 &&
+      byEmail.length === 1 && byEmail[0].id === 1,
+    JSON.stringify({ byUsername, byDisplayName, byEmail })
+  );
+}
+
+// 27. Executor: equality against an array field (tags) is a containment check
+{
+  const executor = new QueryExecutor({});
+  const data = [{ tags: ['frontend'] }, { tags: ['database'] }, { tags: [] }];
+  const filtered = executor.applyFilters(data, parse('tags:frontend').filters);
+  assert(
+    'executor: tags equality',
+    filtered.length === 1 && filtered[0].tags[0] === 'frontend',
+    JSON.stringify(filtered)
+  );
+}
+
+// 28. Executor: created/updated map to created_date/modified_date
+{
+  const executor = new QueryExecutor({});
+  const data = [
+    { created_date: '2026-01-01T00:00:00Z', modified_date: '2026-02-01T00:00:00Z' },
+    { created_date: '2025-01-01T00:00:00Z', modified_date: '2025-02-01T00:00:00Z' },
+  ];
+  const created = executor.applyFilters(data, parse('created:>2025-06-01').filters);
+  const updated = executor.applyFilters(data, parse('updated:<2025-06-01').filters);
+  assert(
+    'executor: created/updated fields',
+    created.length === 1 && created[0].created_date.startsWith('2026') &&
+      updated.length === 1 && updated[0].modified_date.startsWith('2025'),
+    JSON.stringify({ created, updated })
+  );
+}
+
+// 29. Executor: points map to total_points
+{
+  const executor = new QueryExecutor({});
+  const data = [{ total_points: 8 }, { total_points: 2 }, { total_points: null }];
+  const filtered = executor.applyFilters(data, parse('points:>=5', 'USER_STORY').filters);
+  assert(
+    'executor: points field',
+    filtered.length === 1 && filtered[0].total_points === 8,
+    JSON.stringify(filtered)
+  );
+}
+
+// 30. Executor: user_story matches the linked story subject and ref
+{
+  const executor = new QueryExecutor({});
+  const data = [
+    {
+      user_story: 5,
+      user_story_extra_info: { ref: 3, subject: 'API endpoints' },
+    },
+    { user_story: 6, user_story_extra_info: { ref: 4, subject: 'Billing' } },
+  ];
+  const bySubject = executor.applyFilters(data, parse('user_story:contains:"API"', 'TASK').filters);
+  const byRef = executor.applyFilters(data, parse('user_story:3', 'TASK').filters);
+  assert(
+    'executor: user_story field',
+    bySubject.length === 1 && bySubject[0].user_story === 5 &&
+      byRef.length === 1 && byRef[0].user_story === 5,
+    JSON.stringify({ bySubject, byRef })
+  );
+}
+
+// 31. Executor: task searches fetch project tasks once by project id, not per
+// user story (the old code passed a user story id as the project filter)
+{
+  const calls = [];
+  const service = {
+    listUserStories: async () => { throw new Error('must not enumerate user stories'); },
+    listTasks: async (id) => {
+      calls.push(id);
+      return [{ id: 30, subject: 'a' }];
+    },
+  };
+  const executor = new QueryExecutor(service);
+  const result = await executor.execute(parse('subject:contains:"a"', 'TASK'), 122);
+  assert(
+    'executor: task fetch by project',
+    calls.length === 1 && calls[0] === 122 && result.results.length === 1,
+    JSON.stringify(calls)
+  );
+}
+
+// 32. Wildcard value (field:*text*) is a contains match
+{
+  const q = parse('description:*API*');
+  const f = q.filters[0];
+  assert(
+    'parser: wildcard value',
+    f && f.operator === 'contains' && f.value === 'API',
+    JSON.stringify(f)
+  );
+}
+
+// 33. Taiga UI advanced-search syntax (subject~"x") is not part of this
+// grammar. It must fail loudly instead of silently returning unfiltered
+// results.
+{
+  let threw = false;
+  try {
+    parse('subject~"node-001"');
+  } catch {
+    threw = true;
+  }
+  assert('parser: rejects Taiga UI syntax subject~"x"', threw);
+}
+
+// 34. A whitespace-only query must fail instead of returning every item
+{
+  let threw = false;
+  try {
+    parse('   ');
+  } catch {
+    threw = true;
+  }
+  assert('parser: rejects whitespace-only query', threw);
+}
+
+// 35. The valid fuzzy syntax must keep parsing (guard against over-correction)
+{
+  const q = parse('subject:~"node-001"');
+  const f = q.filters[0];
+  assert(
+    'parser: fuzzy operator subject:~"x"',
+    f && f.field === 'subject' && f.operator === '~' && f.value === 'node-001',
+    JSON.stringify(f)
   );
 }
 

@@ -3,6 +3,9 @@
  */
 
 import { OPERATORS, TIME_KEYWORDS } from './queryGrammar.js';
+import { createLogger } from '../logger.js';
+
+const logger = createLogger('query');
 
 export class QueryExecutor {
   constructor(taigaService) {
@@ -66,30 +69,10 @@ export class QueryExecutor {
       case 'USER_STORY':
         return await this.taigaService.listUserStories(projectId);
       case 'TASK':
-        // Fetch all tasks (need to iterate over user stories)
-        return await this.fetchAllTasks(projectId);
+        return await this.taigaService.listTasks(projectId);
       default:
         throw new Error(`Unsupported data type: ${type}`);
     }
-  }
-
-  /**
-   * Fetch all tasks
-   */
-  async fetchAllTasks(projectId) {
-    const userStories = await this.taigaService.listUserStories(projectId);
-    const allTasks = [];
-    
-    for (const story of userStories) {
-      try {
-        const tasks = await this.taigaService.listTasks(story.id);
-        allTasks.push(...tasks);
-      } catch (error) {
-        console.warn(`Failed to get tasks for user story ${story.id}:`, error.message);
-      }
-    }
-    
-    return allTasks;
   }
 
   /**
@@ -200,7 +183,9 @@ export class QueryExecutor {
         return !this.compareIn(itemValue, value);
       
       case OPERATORS.EXISTS:
-        return itemValue !== null && itemValue !== undefined;
+        return Array.isArray(itemValue)
+          ? itemValue.length > 0
+          : itemValue !== null && itemValue !== undefined;
       
       case OPERATORS.NULL:
         return itemValue === null || itemValue === undefined;
@@ -209,7 +194,7 @@ export class QueryExecutor {
         return this.isEmpty(itemValue);
       
       default:
-        console.warn(`Unsupported operator: ${operator}`);
+        logger.warn(`Unsupported operator: ${operator}`);
         return true;
     }
   }
@@ -217,24 +202,34 @@ export class QueryExecutor {
   /**
    * Get field value
    *
-   * Enum fields are matched by display name, but Taiga list payloads only
-   * carry the numeric id in the raw field. Fall back to the *_extra_info
-   * name when present so queries like "status:Done" work.
+   * Query field names differ from the Taiga payload names. Also, enum fields
+   * are matched by display name, but Taiga list payloads only carry the
+   * numeric id in the raw field. Map both so queries like "status:Done",
+   * "created:>2024-01-01", and "assignee:daniel" work.
    */
   getFieldValue(item, field) {
-    // Handle nested field access
-    const fieldPath = field.split('.');
-    let value = item;
-    
-    for (const path of fieldPath) {
-      if (value && typeof value === 'object') {
-        value = value[path];
-      } else {
-        return undefined;
-      }
+    // Fields that combine several payload fields or carry user identity.
+    if (field === 'assignee') {
+      return this.identityValues(item.assigned_to_extra_info);
     }
-    
-    // Map enum fields to their display name when available
+    if (field === 'reporter' || field === 'owner') {
+      return this.identityValues(item.owner_extra_info);
+    }
+    if (field === 'user_story') {
+      const info = item.user_story_extra_info;
+      const candidates = [];
+      if (info?.subject) candidates.push(info.subject);
+      if (info?.ref != null) candidates.push(info.ref);
+      if (item.user_story != null) candidates.push(item.user_story);
+      return candidates.length > 0 ? candidates : undefined;
+    }
+
+    const payloadFieldMap = {
+      created: 'created_date',
+      updated: 'modified_date',
+      closed: 'finished_date',
+      points: 'total_points',
+    };
     const nameFieldMap = {
       status: 'status_extra_info',
       priority: 'priority_extra_info',
@@ -242,30 +237,67 @@ export class QueryExecutor {
       severity: 'severity_extra_info',
       milestone: 'milestone_extra_info',
     };
-    
+
+    const payloadField = payloadFieldMap[field] || field;
+
+    // Handle nested field access
+    const fieldPath = payloadField.split('.');
+    let value = item;
+
+    for (const path of fieldPath) {
+      if (value && typeof value === 'object') {
+        value = value[path];
+      } else {
+        return undefined;
+      }
+    }
+
+    // Map enum fields to their display name when available
     if (fieldPath.length === 1 && nameFieldMap[field]) {
       const extraInfo = item[nameFieldMap[field]];
       if (extraInfo && extraInfo.name) {
         return extraInfo.name;
       }
     }
-    
+
     return value;
+  }
+
+  /**
+   * Build the comparable identity values for a Taiga *_extra_info object.
+   * Returns an array so equality and text operators can match username,
+   * display name, full name, email, or numeric user id.
+   */
+  identityValues(extraInfo) {
+    if (!extraInfo) return undefined;
+
+    const values = [
+      extraInfo.id,
+      extraInfo.username,
+      extraInfo.full_name,
+      extraInfo.full_name_display,
+      extraInfo.email,
+    ].filter((value) => value !== null && value !== undefined && value !== '');
+
+    return values.length > 0 ? values : undefined;
   }
 
   /**
    * Equality comparison
    */
   compareEqual(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareEqual(value, queryValue));
+    }
     if (itemValue === null || itemValue === undefined) {
       return queryValue === null || queryValue === 'null';
     }
-    
+
     // String comparison (case-insensitive)
     if (typeof itemValue === 'string' && typeof queryValue === 'string') {
       return itemValue.toLowerCase() === queryValue.toLowerCase();
     }
-    
+
     return itemValue === queryValue;
   }
 
@@ -319,6 +351,9 @@ export class QueryExecutor {
    * Contains comparison
    */
   compareContains(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareContains(value, queryValue));
+    }
     if (!itemValue || !queryValue) return false;
     
     const itemStr = String(itemValue).toLowerCase();
@@ -331,6 +366,9 @@ export class QueryExecutor {
    * Starts with match
    */
   compareStartsWith(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareStartsWith(value, queryValue));
+    }
     if (!itemValue || !queryValue) return false;
     
     const itemStr = String(itemValue).toLowerCase();
@@ -343,6 +381,9 @@ export class QueryExecutor {
    * Ends with match
    */
   compareEndsWith(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareEndsWith(value, queryValue));
+    }
     if (!itemValue || !queryValue) return false;
     
     const itemStr = String(itemValue).toLowerCase();
@@ -355,6 +396,9 @@ export class QueryExecutor {
    * Fuzzy match
    */
   compareFuzzy(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareFuzzy(value, queryValue));
+    }
     if (!itemValue || !queryValue) return false;
     
     const itemStr = String(itemValue).toLowerCase();

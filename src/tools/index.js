@@ -20,6 +20,9 @@ import { listProjectTagsTool, createProjectTagTool, editProjectTagTool, deletePr
 import { createMembershipTool, editMembershipTool, deleteMembershipTool, listRolesTool } from './membershipTools.js';
 import { listUsersTool } from './userTools.js';
 import { runWithAuthInfo } from '../auth/context.js';
+import { createLogger } from '../logger.js';
+
+const logger = createLogger('tools');
 
 /**
  * Registry of all available MCP tools
@@ -192,9 +195,32 @@ export function getToolsByCategory(category) {
  * @param {Object} tool - Tool definition
  */
 export function registerTool(server, tool) {
-  server.tool(tool.name, tool.schema, (args, extra) => {
-    return runWithAuthInfo(extra?.authInfo, () => tool.handler(args, extra));
-  });
+  const handler = async (args, extra) => {
+    const startedAt = Date.now();
+
+    try {
+      const result = await runWithAuthInfo(extra?.authInfo, () => tool.handler(args, extra));
+      const elapsed = Date.now() - startedAt;
+
+      if (result?.isError) {
+        logger.warn(`tool ${tool.name} returned an error (${elapsed}ms)`);
+      } else {
+        logger.debug(`tool ${tool.name} ok (${elapsed}ms)`);
+      }
+
+      return result;
+    } catch (error) {
+      logger.error(`tool ${tool.name} failed after ${Date.now() - startedAt}ms`, error);
+      throw error;
+    }
+  };
+
+  // Pass the description through; without it clients see an empty tool list.
+  if (tool.description) {
+    server.tool(tool.name, tool.description, tool.schema, handler);
+  } else {
+    server.tool(tool.name, tool.schema, handler);
+  }
 }
 
 /**
@@ -209,6 +235,6 @@ export function registerAllTools(server) {
   });
   
   if (process.env.MCP_TRANSPORT !== 'http') {
-    console.error(`Registered ${tools.length} MCP tools across ${Object.keys(toolRegistry).length} categories`);
+    logger.info(`Registered ${tools.length} MCP tools across ${Object.keys(toolRegistry).length} categories`);
   }
 }

@@ -450,18 +450,40 @@ async function loginWithConfiguredMode() {
   switch (mode) {
     case 'token': {
       const token = process.env.TAIGA_AUTH_TOKEN;
+      const refresh = process.env.TAIGA_AUTH_REFRESH_TOKEN || null;
+      const expiry = token ? decodeJwtExpiry(token) : null;
+      const valid = token && (!expiry || expiry > Date.now());
+
+      if (valid) {
+        authToken = token;
+        taigaRefreshToken = refresh;
+        tokenExpiration = expiry || Date.now() + DEFAULT_TOKEN_TTL_MS;
+        activeMode = 'token';
+        return authToken;
+      }
+
+      // Static token is expired or missing: try the refresh token before
+      // giving up, otherwise every process restart fails with an expired
+      // TAIGA_AUTH_TOKEN even though TAIGA_AUTH_REFRESH_TOKEN is usable.
+      if (refresh) {
+        taigaRefreshToken = refresh;
+        try {
+          const refreshed = await refreshTaigaToken();
+          activeMode = 'token';
+          return refreshed;
+        } catch (error) {
+          throw new Error(
+            `TAIGA_AUTH_TOKEN is expired and refreshing with TAIGA_AUTH_REFRESH_TOKEN failed: ${error.message}`
+          );
+        }
+      }
+
       if (!token) {
         throw new Error('TAIGA_AUTH_TOKEN is not set');
       }
-      const expiry = decodeJwtExpiry(token);
-      if (expiry && expiry <= Date.now()) {
-        throw new Error('TAIGA_AUTH_TOKEN is expired. Provide a new Taiga auth token.');
-      }
-      authToken = token;
-      taigaRefreshToken = process.env.TAIGA_AUTH_REFRESH_TOKEN || null;
-      tokenExpiration = expiry || Date.now() + DEFAULT_TOKEN_TTL_MS;
-      activeMode = 'token';
-      return authToken;
+      throw new Error(
+        'TAIGA_AUTH_TOKEN is expired. Provide a new Taiga auth token or set TAIGA_AUTH_REFRESH_TOKEN.'
+      );
     }
 
     case 'oidc-token': {

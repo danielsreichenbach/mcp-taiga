@@ -55,6 +55,15 @@ HTTP transport, the OIDC integration, and 30 new tools. See
   ORDER BY, and LIMIT.
 - **Full pagination**: all list operations fetch every page.
 
+### MCP resources
+
+- `taiga://data-types`: one resource per Taiga data type (project, user
+  story, issue, task, epic, sprint, wiki page, tag, membership, comment,
+  attachment, points). Each documents the fields, relationships, and tools
+  for that type.
+- `taiga://projects`: your projects, listed live.
+- `docs://taiga/api`: server overview and conventions.
+
 ## Requirements
 
 - Node.js 18 or newer. The MCP SDK requires Node.js 18.
@@ -181,6 +190,23 @@ Taiga's `openid` login type, which the
 [taiga-contrib-openid-auth](https://github.com/robrotheram/taiga-contrib-openid-auth)
 plugin provides. Taiga returns a normal auth token. The server does not pass
 the Keycloak token to the Taiga API.
+
+### Logging
+
+`LOG_LEVEL` sets the log threshold. All log output goes to stderr. In stdio
+mode, stdout stays free for MCP protocol traffic.
+
+| Level | Output |
+|-------|--------|
+| `error` | Failures only |
+| `warn` | Recoverable problems |
+| `info` | Startup and lifecycle events (default) |
+| `debug` | HTTP requests, Taiga API calls, tool invocation times |
+| `silent` | No output |
+
+Set `LOG_LEVEL=debug` for troubleshooting. Debug output contains request
+methods, paths, status codes, and durations. It does not contain headers,
+bodies, or tokens.
 
 ### stdio client configuration
 
@@ -309,6 +335,9 @@ Keycloak first.
 docs/AUTHENTICATION.md contains the full variable reference, the Keycloak setup,
 all client configurations, verification steps, and troubleshooting.
 
+The [Taiga API documentation](https://docs.taiga.io/api.html) describes the
+REST API that this server calls.
+
 ## Usage examples
 
 ### Sprint management
@@ -395,7 +424,7 @@ all client configurations, verification steps, and troubleshooting.
 | `listProjects` | Get all accessible projects |
 | `getProject` | View detailed project information |
 | `listProjectMembers` | List project members with user IDs, membership IDs, and role names |
-| `createProject` | Create a new project |
+| `createProject` | Create a new project; module flags apply after creation |
 | `editProject` | Update project name, description, privacy, or modules |
 | `getProjectStats` | Get point and milestone statistics for a project |
 
@@ -484,7 +513,7 @@ all client configurations, verification steps, and troubleshooting.
 | `uploadAttachment` | Upload files by path or Base64 to issues, stories, or tasks |
 | `listAttachments` | View attachment list with file sizes and upload dates |
 | `downloadAttachment` | Download attachments by ID |
-| `deleteAttachment` | Delete attachments |
+| `deleteAttachment` | Delete an attachment by ID |
 
 ### Epic management (7 tools)
 
@@ -495,7 +524,7 @@ all client configurations, verification steps, and troubleshooting.
 | `getEpic` | Get epic details and progress stats |
 | `updateEpic` | Update epic information and status |
 | `linkStoryToEpic` | Link user stories to epics |
-| `unlinkStoryFromEpic` | Remove story-epic associations |
+| `unlinkStoryFromEpic` | Unlink a story from an epic, or from all epics |
 | `deleteEpic` | Permanently delete an epic |
 
 ### Wiki management (6 tools)
@@ -522,16 +551,36 @@ all client configurations, verification steps, and troubleshooting.
 
 | Tool | Description |
 |------|-------------|
-| `createMembership` | Add or invite a user to a project |
+| `createMembership` | Add a user to a project (the user must be a contact) |
 | `editMembership` | Change the role of a project membership |
 | `deleteMembership` | Remove a user from a project |
-| `listRoles` | List available roles with their IDs |
+| `listRoles` | List roles with their IDs, optionally filtered by project |
 
 ### User management (1 tool)
 
 | Tool | Description |
 |------|-------------|
 | `listUsers` | List Taiga users, optionally filtered by project |
+
+## MCP resources
+
+| Resource | Content |
+|----------|---------|
+| `taiga://data-types` | Index of the data type resources |
+| `taiga://data-types/project` | Project fields, module flags, tools |
+| `taiga://data-types/user-story` | Story fields, epics, points model |
+| `taiga://data-types/issue` | Issue fields and metadata resolution |
+| `taiga://data-types/task` | Task fields and parent story link |
+| `taiga://data-types/epic` | Epic fields and the relation API |
+| `taiga://data-types/sprint` | Milestone fields and stats shapes |
+| `taiga://data-types/wiki-page` | Wiki page fields and pagination |
+| `taiga://data-types/tag` | Tag fields and assignment rules |
+| `taiga://data-types/membership` | Membership and role rules |
+| `taiga://data-types/comment` | Comment lifecycle |
+| `taiga://data-types/attachment` | Attachment endpoints and delete rules |
+| `taiga://data-types/points` | Role-based story point estimation |
+| `taiga://projects` | Your projects, listed live |
+| `docs://taiga/api` | Server overview and conventions |
 
 ## Documentation
 

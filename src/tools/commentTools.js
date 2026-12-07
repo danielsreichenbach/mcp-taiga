@@ -63,6 +63,7 @@ async function resolveAndGetItem(itemType, itemId, projectIdentifier) {
  */
 export const addCommentTool = {
   name: 'addComment',
+  description: 'Add a comment to an issue, user story, or task. For issues, projectIdentifier is required; itemId is the global item ID (issues also accept a "#ref" style number via the ID fallback). Comment IDs shown by listComments are needed for editComment/deleteComment.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to comment on'),
     itemId: z.number().describe('ID of the issue, user story, or task'),
@@ -108,6 +109,7 @@ export const addCommentTool = {
  */
 export const listCommentsTool = {
   name: 'listComments',
+  description: 'List the comments of an issue, user story, or task with author, timestamp, and comment ID (UUID). The comment ID is required for editComment and deleteComment. For issues, projectIdentifier is required.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to get comments for'),
     itemId: z.number().describe('ID of the issue, user story, or task'),
@@ -148,6 +150,7 @@ export const listCommentsTool = {
  */
 export const editCommentTool = {
   name: 'editComment',
+  description: 'Edit the text of an existing comment. commentId is the UUID shown by listComments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
     itemId: z.number().describe('ID of the item the comment belongs to'),
@@ -175,6 +178,7 @@ export const editCommentTool = {
  */
 export const deleteCommentTool = {
   name: 'deleteComment',
+  description: 'Delete a comment. commentId is the UUID shown by listComments. Taiga soft-deletes comments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
     itemId: z.number().describe('ID of the item the comment belongs to'),

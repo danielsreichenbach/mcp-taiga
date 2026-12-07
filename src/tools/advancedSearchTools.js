@@ -24,6 +24,7 @@ const taigaService = new TaigaService();
  */
 export const advancedSearchTool = {
   name: 'advancedSearch',
+  description: 'Search issues, user stories, or tasks in a project with the advanced query syntax (e.g. \'status:in-progress\', \'subject:contains:"api"\'). Use queryHelp for the syntax and validateQuery to check a query before running it.',
   schema: {
     projectIdentifier: z.string().describe('Project ID, slug, or name'),
     query: z.string().describe('Advanced search query using special syntax'),
@@ -71,6 +72,7 @@ export const advancedSearchTool = {
  */
 export const queryHelpTool = {
   name: 'queryHelp',
+  description: 'Show documentation for the advanced query syntax used by advancedSearch: topics are syntax, operators, examples, or fields. Call without a topic for an overview.',
   schema: {
     topic: z.enum(['syntax', 'operators', 'examples', 'fields']).optional().describe('Help topic to show')
   },
@@ -109,6 +111,7 @@ export const queryHelpTool = {
  */
 export const validateQueryTool = {
   name: 'validateQuery',
+  description: 'Validate an advanced query string without executing it. Returns the parsed filters, order, limit, and complexity, or the syntax errors. Use before advancedSearch to check a query.',
   schema: {
     query: z.string().describe('Query string to validate'),
     type: z.enum(['issues', 'user_stories', 'tasks']).optional().default('issues').describe('Type of items to validate against')

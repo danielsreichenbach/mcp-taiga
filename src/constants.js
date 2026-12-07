@@ -161,6 +161,7 @@ export const API_ENDPOINTS = {
   MEMBERSHIPS: '/memberships',
   USERS: '/users',
   ROLES: '/roles',
+  POINTS: '/points',
 };
 
 export const RESPONSE_TEMPLATES = {

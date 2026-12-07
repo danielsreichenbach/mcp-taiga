@@ -20,10 +20,30 @@ import {
 const taigaService = new TaigaService();
 
 /**
+ * Sum a points value from Taiga stats endpoints.
+ * The milestone stats endpoint returns total_points as a {roleId: points}
+ * map and completed_points as a list; the project stats endpoint returns
+ * plain numbers. Handle all shapes so displays never show [object Object].
+ * @param {*} value - Points value from a stats endpoint
+ * @returns {number} - Total points
+ */
+function sumPoints(value) {
+  if (value == null) return 0;
+  if (Array.isArray(value)) {
+    return value.reduce((sum, item) => sum + (typeof item === 'number' ? item : 0), 0);
+  }
+  if (typeof value === 'object') {
+    return Object.values(value).reduce((sum, item) => sum + (typeof item === 'number' ? item : 0), 0);
+  }
+  return Number(value) || 0;
+}
+
+/**
  * Tool to list sprints in a project
  */
 export const listSprintsTool = {
   name: 'listMilestones',
+  description: 'List all sprints (milestones) of a project with their IDs, status, and dates. Sprint IDs are what getMilestone, editMilestone, deleteMilestone, and issue/story sprint assignment expect.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -49,6 +69,7 @@ export const listSprintsTool = {
  */
 export const getMilestoneTool = {
   name: 'getMilestone',
+  description: 'Get full details of one sprint (milestone): dates, status, point totals, and its assigned user stories. Requires the global sprint ID (shown by listMilestones).',
   schema: {
     milestoneId: z.string().describe('Milestone (Sprint) ID'),
   },
@@ -121,6 +142,7 @@ ${JSON.stringify(milestone, null, 2)}`;
  */
 export const getSprintStatsTool = {
   name: 'getMilestoneStats',
+  description: 'Get progress statistics for one sprint (milestone): completed vs total user stories, tasks, and points, plus the completion rate. Requires the global sprint ID (shown by listMilestones).',
   schema: {
     milestoneId: z.string().describe('Milestone (Sprint) ID'),
   },
@@ -148,11 +170,10 @@ export const getSprintStatsTool = {
 📈 Progress Statistics:
 - User Stories: ${stats.completed_userstories || 0}/${stats.total_userstories || 0} completed
 - Tasks: ${stats.completed_tasks || 0}/${stats.total_tasks || 0} completed
-- Points: ${stats.completed_points || 0}/${stats.total_points || 0} completed
-- Hours: ${stats.completed_hours || 0}/${stats.total_hours || 0} completed
+- Points: ${sumPoints(stats.completed_points)}/${sumPoints(stats.total_points)} completed
 
 📋 User Stories Progress:
-${stats.completed_userstories || 0 > 0 ? `✅ Completed: ${stats.completed_userstories}` : '⚪ No completed stories'}
+${(stats.completed_userstories || 0) > 0 ? `✅ Completed: ${stats.completed_userstories}` : '⚪ No completed stories'}
 ${(stats.total_userstories || 0) - (stats.completed_userstories || 0) > 0 ? `🔄 Remaining: ${(stats.total_userstories || 0) - (stats.completed_userstories || 0)}` : ''}
 
 🎯 Completion Rate: ${completionRate}%`;
@@ -169,6 +190,7 @@ ${(stats.total_userstories || 0) - (stats.completed_userstories || 0) > 0 ? `�
  */
 export const createSprintTool = {
   name: 'createMilestone',
+  description: 'Create a new sprint (milestone) in a project with optional start and finish dates (YYYY-MM-DD). Returns the new sprint with its global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     name: z.string().describe('Sprint name'),
@@ -210,6 +232,7 @@ Status: ${getStatusLabel(createdMilestone.closed)}`;
  */
 export const getIssuesBySprintTool = {
   name: 'getIssuesByMilestone',
+  description: 'List all issues assigned to one sprint (milestone), with the sprint overview (status, dates, issue count). Requires the project and the global sprint ID (shown by listMilestones).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     milestoneId: z.string().describe('Sprint (Milestone) ID'),

@@ -5,9 +5,11 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { createSuccessResponse, createErrorResponse, formatTags, formatUserName } from '../utils.js';
+import { createSuccessResponse, createErrorResponse, formatTags, formatUserName, getSafeValue } from '../utils.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants.js';
+import { createLogger } from '../logger.js';
 
+const logger = createLogger('tools:epic');
 const taigaService = new TaigaService();
 
 /**
@@ -53,8 +55,8 @@ export const createEpicTool = {
         `${result.tags && result.tags.length > 0 ? `- Tags: ${formatTags(result.tags)}\n` : ''}`
       );
     } catch (error) {
-      console.error('Error creating epic:', error);
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_CREATE_EPIC);
+      logger.error('Error creating epic:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_CREATE_EPIC}: ${error.message}`);
     }
   }
 };
@@ -106,8 +108,8 @@ export const listEpicsTool = {
         epicList
       );
     } catch (error) {
-      console.error('Error listing epics:', error);
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_LIST_EPICS);
+      logger.error('Error listing epics:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_LIST_EPICS}: ${error.message}`);
     }
   }
 };
@@ -156,11 +158,8 @@ export const getEpicTool = {
         `- Taiga URL: ${epic.permalink || 'None'}`
       );
     } catch (error) {
-      console.error('Error getting epic:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.EPIC_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_GET_EPIC);
+      logger.error('Error getting epic:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_GET_EPIC}: ${error.message}`);
     }
   }
 };
@@ -206,11 +205,8 @@ export const updateEpicTool = {
         `${result.description ? `- Description: ${result.description.substring(0, 150)}${result.description.length > 150 ? '...' : ''}\n` : ''}`
       );
     } catch (error) {
-      console.error('Error updating epic:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.EPIC_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_UPDATE_EPIC);
+      logger.error('Error updating epic:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_UPDATE_EPIC}: ${error.message}`);
     }
   }
 };
@@ -221,10 +217,10 @@ export const updateEpicTool = {
  */
 export const linkStoryToEpicTool = {
   name: 'linkStoryToEpic',
-  description: 'Link a User Story to an Epic for better organization',
+  description: 'Link a user story to an epic. Uses Taiga\'s epic relation API; the link shows up in getUserStory\'s epic list. Both IDs are global IDs (listUserStories, listEpics).',
   schema: {
-    userStoryId: z.number().describe('ID of the User Story to link'),
-    epicId: z.number().describe('ID of the Epic to link the story to')
+    userStoryId: z.number().describe('Global ID of the user story to link (shown by listUserStories)'),
+    epicId: z.number().describe('ID of the epic to link the story to (shown by listEpics)')
   },
   
   handler: async ({ userStoryId, epicId }) => {
@@ -233,22 +229,24 @@ export const linkStoryToEpicTool = {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const result = await taigaService.linkStoryToEpic(userStoryId, epicId);
+      // Validate both objects first so a bad ID gives a clear error
+      const [story, epic] = await Promise.all([
+        taigaService.getUserStory(userStoryId),
+        taigaService.getEpic(epicId)
+      ]);
+
+      await taigaService.linkStoryToEpic(userStoryId, epicId);
       
       return createSuccessResponse(
         `${SUCCESS_MESSAGES.STORY_LINKED_TO_EPIC}\n\n` +
         `🔗 **User Story linked successfully**\n` +
-        `- User Story: #${userStoryId} "${result.subject}"\n` +
-        `- Epic: #${epicId} "${result.epic?.subject || 'Epic'}"\n` +
-        `- Linked at: ${new Date().toLocaleString()}\n` +
-        `- Project: ${result.project_extra_info?.name || result.project}`
+        `- User Story: #${story.ref} "${story.subject}" (ID: ${story.id})\n` +
+        `- Epic: "${epic.subject}" (ID: ${epic.id})\n` +
+        `- Project: ${getSafeValue(story.project_extra_info?.name)}`
       );
     } catch (error) {
-      console.error('Error linking story to epic:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.USER_STORY_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_LINK_STORY);
+      logger.error('Error linking story to epic:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_LINK_STORY}: ${error.message}`);
     }
   }
 };
@@ -259,33 +257,32 @@ export const linkStoryToEpicTool = {
  */
 export const unlinkStoryFromEpicTool = {
   name: 'unlinkStoryFromEpic',
-  description: 'Remove the link between a User Story and Epic',
+  description: 'Remove a user story from an epic. Without epicId, the story is unlinked from every epic it belongs to. IDs are global IDs (listUserStories, listEpics).',
   schema: {
-    userStoryId: z.number().describe('ID of the User Story to unlink')
+    userStoryId: z.number().describe('Global ID of the user story to unlink (shown by listUserStories)'),
+    epicId: z.number().optional().describe('ID of the epic to unlink from; omit to unlink from all epics')
   },
   
-  handler: async ({ userStoryId }) => {
+  handler: async ({ userStoryId, epicId }) => {
     try {
       if (!taigaService.isAuthenticated()) {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const result = await taigaService.unlinkStoryFromEpic(userStoryId);
+      const story = await taigaService.getUserStory(userStoryId);
+      await taigaService.unlinkStoryFromEpic(userStoryId, epicId);
       
+      const scope = epicId != null ? `epic ID ${epicId}` : 'all linked epics';
       return createSuccessResponse(
         `${SUCCESS_MESSAGES.STORY_UNLINKED_FROM_EPIC}\n\n` +
         `🔓 **User Story unlinked**\n` +
-        `- User Story: #${userStoryId} "${result.subject}"\n` +
-        `- Removed from Epic\n` +
-        `- Unlinked at: ${new Date().toLocaleString()}\n` +
-        `- Project: ${result.project_extra_info?.name || result.project}`
+        `- User Story: #${story.ref} "${story.subject}" (ID: ${story.id})\n` +
+        `- Removed from: ${scope}\n` +
+        `- Project: ${getSafeValue(story.project_extra_info?.name)}`
       );
     } catch (error) {
-      console.error('Error unlinking story from epic:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.USER_STORY_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_UNLINK_STORY);
+      logger.error('Error unlinking story from epic:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_UNLINK_STORY}: ${error.message}`);
     }
   }
 };

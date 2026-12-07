@@ -24,6 +24,7 @@ const taigaService = new TaigaService();
  */
 export const listUserStoriesTool = {
   name: 'listUserStories',
+  description: 'List all user stories of a project with their reference number, global ID, subject, and status. Use the global ID with getUserStory, updateUserStory, and deleteUserStory.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -49,26 +50,41 @@ export const listUserStoriesTool = {
  */
 export const getUserStoryTool = {
   name: 'getUserStory',
+  description: 'Get full details of one user story: status, epic, sprint, assignee, points, tasks, description, and tags. Requires the global user story ID (shown by listUserStories), not the per-project reference number.',
   schema: {
-    userStoryId: z.string().describe('User Story ID'),
+    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
   },
   handler: async ({ userStoryId }) => {
     try {
       const userStory = await taigaService.getUserStory(userStoryId);
 
+      const pointsLabel = userStory.total_points != null
+        ? `${userStory.total_points} point(s)`
+        : 'Not estimated';
+
+      // Taiga GET/LIST user story responses carry the epic list and
+      // milestone_name, not epic_extra_info / milestone_extra_info.
+      const epicLabel = userStory.epics?.length
+        ? userStory.epics.map(epic => `#${epic.ref} ${epic.subject}`).join(', ')
+        : 'No Epic';
+      const sprintLabel = userStory.milestone != null
+        ? (userStory.milestone_name || `ID ${userStory.milestone}`)
+        : 'No Sprint';
+
       const storyDetails = `User Story Details: #${userStory.ref} - ${userStory.subject}
 
 📋 Basic Information:
+- ID: ${userStory.id}
 - Project: ${getSafeValue(userStory.project_extra_info?.name)}
 - Status: ${getSafeValue(userStory.status_extra_info?.name)}
-- Epic: ${getSafeValue(userStory.epic_extra_info?.subject, 'No Epic')}
+- Epic: ${epicLabel}
 
 🎯 Assignment:
 - Assigned to: ${getSafeValue(formatUserName(userStory.assigned_to_extra_info), 'Unassigned')}
-- Sprint: ${getSafeValue(userStory.milestone_extra_info?.name, 'No Sprint')}
+- Sprint: ${sprintLabel}
 
 📊 Metrics:
-- Points: ${getSafeValue(userStory.total_points, '0')}
+- Points: ${pointsLabel}
 - Tasks: ${userStory.tasks?.length || 0}
 
 📝 Description:
@@ -88,14 +104,16 @@ ${getSafeValue(userStory.description, 'No description')}
  */
 export const createUserStoryTool = {
   name: 'createUserStory',
+  description: 'Create a user story in a project. status is a status name (see listUserStoryStatuses); points is an estimate, either a number matching a project point value or a point name (e.g. "3", "1/2", "?" to leave unestimated). Returns the new story with its reference number and global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     subject: z.string().describe('User story title/subject'),
     description: z.string().optional().describe('User story description'),
     status: z.string().optional().describe('Status name (e.g., "New", "In progress")'),
+    points: z.union([z.number(), z.string()]).optional().describe('Story point estimate: a number (point value) or a point name (e.g. "3", "1/2", "?" for not estimated)'),
     tags: z.array(z.string()).optional().describe('Array of tags'),
   },
-  handler: async ({ projectIdentifier, subject, description, status, tags }) => {
+  handler: async ({ projectIdentifier, subject, description, status, points, tags }) => {
     try {
       const projectId = await resolveProjectId(projectIdentifier);
 
@@ -104,6 +122,19 @@ export const createUserStoryTool = {
       if (status) {
         const statuses = await taigaService.getUserStoryStatuses(projectId);
         statusId = findIdByName(statuses, status);
+        if (statusId === undefined) {
+          const available = statuses.map(s => s.name).join(', ');
+          return createErrorResponse(`Invalid status "${status}". Available statuses: ${available}`);
+        }
+      }
+
+      // Resolve the point estimate against the project's point definitions
+      let pointsPayload;
+      let pointName;
+      if (points !== undefined) {
+        const resolved = await taigaService.resolveStoryPointsPayload(projectId, points);
+        pointsPayload = resolved.points;
+        pointName = resolved.pointName;
       }
 
       // Create the user story
@@ -112,6 +143,7 @@ export const createUserStoryTool = {
         subject,
         description,
         status: statusId,
+        points: pointsPayload,
         tags,
       };
 
@@ -121,7 +153,9 @@ export const createUserStoryTool = {
 
 Subject: ${createdStory.subject}
 Reference: #${createdStory.ref}
+Global ID: ${createdStory.id}
 Status: ${getSafeValue(createdStory.status_extra_info?.name, 'Default status')}
+Points: ${pointName != null ? pointName : (createdStory.total_points != null ? createdStory.total_points : 'Not estimated')}
 Project: ${getSafeValue(createdStory.project_extra_info?.name)}`;
 
       return createSuccessResponse(creationDetails);
@@ -136,20 +170,24 @@ Project: ${getSafeValue(createdStory.project_extra_info?.name)}`;
  */
 export const assignUserStoryToSprintTool = {
   name: 'assignUserStoryToSprint',
+  description: 'Assign a user story to a sprint (milestone), or unassign it. milestoneId is the global sprint ID (shown by listMilestones); pass "null" or omit it to remove the story from its sprint.',
   schema: {
-    userStoryId: z.string().describe('User Story ID'),
-    milestoneId: z.string().optional().describe('Milestone (Sprint) ID. Set to null or omit to unassign from sprint.'),
+    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
+    milestoneId: z.union([z.number(), z.string()]).optional().describe('Sprint (milestone) ID, or "null" to unassign from the sprint'),
   },
   handler: async ({ userStoryId, milestoneId }) => {
     try {
+      const unassign = milestoneId === undefined || milestoneId === null || String(milestoneId).toLowerCase() === 'null';
       const updateData = {
-        milestone: milestoneId === 'null' || !milestoneId ? null : parseInt(milestoneId),
+        milestone: unassign ? null : Number(milestoneId),
       };
 
       const updatedStory = await taigaService.updateUserStory(userStoryId, updateData);
 
+      // PATCH responses carry milestone_name, not milestone_extra_info
+      const sprintName = updatedStory.milestone_name || `ID ${updatedStory.milestone}`;
       const status = updatedStory.milestone ?
-        `User story #${updatedStory.ref} assigned to sprint ${updatedStory.milestone_extra_info?.name}` :
+        `User story #${updatedStory.ref} assigned to sprint "${sprintName}"` :
         `User story #${updatedStory.ref} unassigned from sprint`;
 
       return createSuccessResponse(status);
@@ -165,10 +203,11 @@ export const assignUserStoryToSprintTool = {
  */
 export const updateUserStoryStatusTool = {
   name: 'updateUserStoryStatus',
+  description: 'Change the status of a user story by status name (e.g. "New", "Ready", "In progress", "Done"). Use listUserStoryStatuses to see the valid names for the project.',
   schema: {
-    userStoryId: z.string().describe('User Story ID or reference number'),
+    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
     status: z.string().describe('Name of the target status (e.g., "New", "Ready", "In Progress", "Done")'),
-    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (informational; the story\'s own project is used)'),
   },
   handler: async ({ userStoryId, status, projectIdentifier }) => {
     try {
@@ -190,6 +229,10 @@ export const updateUserStoryStatusTool = {
       // Update the user story status
       const updatedStory = await taigaService.updateUserStory(userStoryId, { status: statusId });
 
+      const sprintName = updatedStory.milestone != null
+        ? (updatedStory.milestone_name || `ID ${updatedStory.milestone}`)
+        : 'No Sprint';
+
       const successMessage = `Successfully updated status for user story #${updatedStory.ref} to "${updatedStory.status_extra_info?.name}".
 
 User Story Details:
@@ -197,7 +240,7 @@ User Story Details:
 - Project: ${getSafeValue(updatedStory.project_extra_info?.name)}
 - New Status: ${getSafeValue(updatedStory.status_extra_info?.name)}
 - Assigned to: ${getSafeValue(formatUserName(updatedStory.assigned_to_extra_info), 'Unassigned')}
-- Sprint: ${getSafeValue(updatedStory.milestone_extra_info?.name, 'No Sprint')}`;
+- Sprint: ${sprintName}`;
 
       return createSuccessResponse(successMessage);
     } catch (error) {
@@ -210,13 +253,13 @@ User Story Details:
  */
 export const updateUserStoryTool = {
   name: 'updateUserStory',
-  description: 'Update a user story\'s subject, description, tags, or points. Only provided fields are changed.',
+  description: 'Update a user story\'s subject, description, tags, or points. Only provided fields are changed. points replaces the estimate: pass a number (point value) or a point name (e.g. "3", "1/2"); pass "?" to mark the story as not estimated. Use listUserStoryStatuses/getUserStory to inspect the current state.',
   schema: {
-    userStoryId: z.number().describe('User story ID'),
+    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
     tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
-    points: z.number().optional().describe('New story points estimate')
+    points: z.union([z.number(), z.string()]).optional().describe('New estimate: a number (point value) or point name (e.g. "3", "1/2", "?" for not estimated)')
   },
 
   handler: async ({ userStoryId, subject, description, tags, points }) => {
@@ -225,7 +268,20 @@ export const updateUserStoryTool = {
       if (subject !== undefined) updateData.subject = subject;
       if (description !== undefined) updateData.description = description;
       if (tags !== undefined) updateData.tags = tags;
-      if (points !== undefined) updateData.points = points;
+
+      let pointName;
+      if (points !== undefined) {
+        // Taiga stores estimates per role; resolve the value/name to the
+        // project's point definitions and let the service build the payload.
+        const story = await taigaService.getUserStory(userStoryId);
+        const resolved = await taigaService.resolveStoryPointsPayload(
+          story.project,
+          points,
+          story.points
+        );
+        updateData.points = resolved.points;
+        pointName = resolved.pointName;
+      }
 
       if (Object.keys(updateData).length === 0) {
         return createErrorResponse('No update fields provided. Provide subject, description, tags, or points.');
@@ -233,11 +289,15 @@ export const updateUserStoryTool = {
 
       const updatedStory = await taigaService.updateUserStory(userStoryId, updateData);
 
+      const pointsLabel = points !== undefined
+        ? (pointName === '?' || updatedStory.total_points == null ? 'Not estimated' : `${pointName} (total: ${updatedStory.total_points})`)
+        : (updatedStory.total_points != null ? `${updatedStory.total_points} point(s)` : 'Not estimated');
+
       return createSuccessResponse(`User story updated successfully
 
 User Story: #${updatedStory.ref} - ${updatedStory.subject}
 Status: ${getSafeValue(updatedStory.status_extra_info?.name)}
-Points: ${updatedStory.points ?? 'None'}
+Points: ${pointsLabel}
 Tags: ${formatTags(updatedStory.tags) || 'None'}`);
     } catch (error) {
       return createErrorResponse(`Failed to update user story: ${error.message}`);
@@ -250,9 +310,9 @@ Tags: ${formatTags(updatedStory.tags) || 'None'}`);
  */
 export const deleteUserStoryTool = {
   name: 'deleteUserStory',
-  description: 'Permanently delete a user story. This action cannot be undone.',
+  description: 'Permanently delete a user story (and its tasks) from the project. This action cannot be undone. Requires the global user story ID.',
   schema: {
-    userStoryId: z.number().describe('User story ID')
+    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)')
   },
 
   handler: async ({ userStoryId }) => {
@@ -275,7 +335,7 @@ Project: ${getSafeValue(story.project_extra_info?.name)}`);
  */
 export const listUserStoryStatusesTool = {
   name: 'listUserStoryStatuses',
-  description: 'List the user story statuses available in a project, with their IDs',
+  description: 'List the user story statuses available in a project, with their IDs. Status names are what create/update tools expect (e.g. "New", "In progress", "Done").',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

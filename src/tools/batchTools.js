@@ -13,6 +13,7 @@ import {
 } from '../constants.js';
 import { 
   resolveProjectId,
+  findIdByName,
   createErrorResponse,
   createSuccessResponse,
   formatDateTime,
@@ -22,18 +23,48 @@ import {
 const taigaService = new TaigaService();
 
 /**
+ * Resolve issue metadata names (type, priority, severity) to IDs.
+ * Fetches the project's metadata lists once and resolves every batch item
+ * against them; unknown names are reported per item, not fatal.
+ * @param {number} projectId - Project ID
+ * @returns {Promise<Object>} - { types, priorities, severities } id->name lists
+ */
+async function loadIssueMetadataLists(projectId) {
+  const [types, priorities, severities] = await Promise.all([
+    taigaService.getIssueTypes(projectId),
+    taigaService.getIssuePriorities(projectId),
+    taigaService.getIssueSeverities(projectId)
+  ]);
+  return { types, priorities, severities };
+}
+
+/**
+ * Resolve one metadata name to an ID, or throw a helpful error listing
+ * the valid names.
+ */
+function resolveMetadataName(items, kind, name) {
+  const id = findIdByName(items, name);
+  if (id === undefined) {
+    const available = items.map(item => item.name).join(', ');
+    throw new Error(`Invalid ${kind} "${name}". Available ${kind}s: ${available}`);
+  }
+  return id;
+}
+
+/**
  * Batch create multiple issues
  */
 export const batchCreateIssuesTool = {
   name: 'batchCreateIssues',
+  description: 'Create multiple issues in one call. type/priority/severity are names resolved against the project (see listIssueTypes, listIssuePriorities, listIssueSeverities); an invalid name fails only that item. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     issues: z.array(z.object({
       subject: z.string().describe('Issue title/subject'),
       description: z.string().optional().describe('Issue description'),
-      type: z.string().optional().describe('Issue type (Bug, Feature, Question, etc.)'),
-      priority: z.string().optional().describe('Issue priority (Low, Normal, High, etc.)'),
-      severity: z.string().optional().describe('Issue severity'),
+      type: z.string().optional().describe('Issue type name (e.g. "Bug", "Question", "Enhancement")'),
+      priority: z.string().optional().describe('Priority name (e.g. "Low", "Normal", "High")'),
+      severity: z.string().optional().describe('Severity name (e.g. "Minor", "Critical")'),
       tags: z.array(z.string()).optional().describe('Issue tags')
     })).describe('Array of issues to create')
   },
@@ -49,21 +80,24 @@ export const batchCreateIssuesTool = {
         return createErrorResponse(`${BATCH_OPERATIONS.ERROR_BATCH_TOO_LARGE} (max: ${BATCH_OPERATIONS.MAX_BATCH_SIZE})`);
       }
 
+      const meta = await loadIssueMetadataLists(projectId);
       const results = [];
       const errors = [];
       
       for (let i = 0; i < issues.length; i++) {
         const issue = issues[i];
         try {
-          const createdIssue = await taigaService.createIssue({
-            projectId,
+          const issueData = {
+            project: projectId,
             subject: issue.subject,
             description: issue.description || '',
-            type: issue.type,
-            priority: issue.priority,
-            severity: issue.severity,
             tags: issue.tags || []
-          });
+          };
+          if (issue.type) issueData.type = resolveMetadataName(meta.types, 'type', issue.type);
+          if (issue.priority) issueData.priority = resolveMetadataName(meta.priorities, 'priority', issue.priority);
+          if (issue.severity) issueData.severity = resolveMetadataName(meta.severities, 'severity', issue.severity);
+
+          const createdIssue = await taigaService.createIssue(issueData);
           
           results.push({
             index: i + 1,
@@ -88,7 +122,7 @@ export const batchCreateIssuesTool = {
       if (results.length > 0) {
         responseText += `✅ **Successfully created ${results.length} Issues:**\n`;
         results.forEach(result => {
-          responseText += `${result.index}. ${result.subject} (#${result.ref})\n`;
+          responseText += `${result.index}. ${result.subject} (#${result.ref}, ID: ${result.id})\n`;
         });
       }
       
@@ -113,12 +147,13 @@ export const batchCreateIssuesTool = {
  */
 export const batchCreateUserStoriesTool = {
   name: 'batchCreateUserStories',
+  description: 'Create multiple user stories in one call. points is an estimate: a number matching a project point value or a point name (e.g. "3", "1/2"); an invalid estimate fails only that item. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     userStories: z.array(z.object({
       subject: z.string().describe('User story title'),
       description: z.string().optional().describe('User story description'),
-      points: z.number().optional().describe('Story points'),
+      points: z.union([z.number(), z.string()]).optional().describe('Story point estimate: a number (point value) or point name (e.g. "3", "1/2", "?" for not estimated)'),
       tags: z.array(z.string()).optional().describe('User story tags')
     })).describe('Array of user stories to create')
   },
@@ -140,13 +175,20 @@ export const batchCreateUserStoriesTool = {
       for (let i = 0; i < userStories.length; i++) {
         const story = userStories[i];
         try {
-          const createdStory = await taigaService.createUserStory({
-            projectId,
+          const storyData = {
+            project: projectId,
             subject: story.subject,
             description: story.description || '',
-            points: story.points,
             tags: story.tags || []
-          });
+          };
+
+          // Resolve the estimate against the project's point definitions
+          if (story.points !== undefined) {
+            const resolved = await taigaService.resolveStoryPointsPayload(projectId, story.points);
+            storyData.points = resolved.points;
+          }
+
+          const createdStory = await taigaService.createUserStory(storyData);
           
           results.push({
             index: i + 1,
@@ -171,7 +213,7 @@ export const batchCreateUserStoriesTool = {
       if (results.length > 0) {
         responseText += `✅ **Successfully created ${results.length} User Stories:**\n`;
         results.forEach(result => {
-          responseText += `${result.index}. ${result.subject} (#${result.ref})\n`;
+          responseText += `${result.index}. ${result.subject} (#${result.ref}, ID: ${result.id})\n`;
         });
       }
       
@@ -196,9 +238,10 @@ export const batchCreateUserStoriesTool = {
  */
 export const batchCreateTasksTool = {
   name: 'batchCreateTasks',
+  description: 'Create multiple tasks under one user story in a single call. userStoryRef is the user story reference number (e.g. "1" or "#1") as shown by listUserStories. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
-    userStoryRef: z.string().describe('User story reference number (e.g., #123)'),
+    userStoryRef: z.string().describe('User story reference number (e.g., "123" or "#123")'),
     tasks: z.array(z.object({
       subject: z.string().describe('Task title'),
       description: z.string().optional().describe('Task description'),
@@ -223,7 +266,8 @@ export const batchCreateTasksTool = {
       const userStory = userStories.find(story => story.ref === parseInt(refNumber));
       
       if (!userStory) {
-        return createErrorResponse(`User story ${userStoryRef} not found`);
+        const available = userStories.map(story => `#${story.ref} ${story.subject}`).join(', ') || 'none';
+        return createErrorResponse(`User story ${userStoryRef} not found in project. Available user stories: ${available}`);
       }
 
       const results = [];
@@ -233,8 +277,8 @@ export const batchCreateTasksTool = {
         const task = tasks[i];
         try {
           const createdTask = await taigaService.createTask({
-            projectId,
-            userStoryId: userStory.id,
+            project: projectId,
+            user_story: userStory.id,
             subject: task.subject,
             description: task.description || '',
             tags: task.tags || []
@@ -259,12 +303,12 @@ export const batchCreateTasksTool = {
 
       // Format response
       let responseText = `${BATCH_OPERATIONS.SUCCESS_BATCH_CREATED_TASKS}\n\n`;
-      responseText += `📋 **User Story:** ${userStory.subject} (${userStoryRef})\n\n`;
+      responseText += `📋 **User Story:** ${userStory.subject} (#${userStory.ref}, ID: ${userStory.id})\n\n`;
       
       if (results.length > 0) {
         responseText += `✅ **Successfully created ${results.length} Tasks:**\n`;
         results.forEach(result => {
-          responseText += `${result.index}. ${result.subject} (#${result.ref})\n`;
+          responseText += `${result.index}. ${result.subject} (#${result.ref}, ID: ${result.id})\n`;
         });
       }
       

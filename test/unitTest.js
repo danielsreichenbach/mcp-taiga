@@ -6,7 +6,7 @@
 
 import { TaigaService } from '../src/taigaService.js';
 import { API_ENDPOINTS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../src/constants.js';
-import { formatDate, createSuccessResponse, createErrorResponse } from '../src/utils.js';
+import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId } from '../src/utils.js';
 import {
   decodeJwtExpiry,
   getAuthMode,
@@ -202,6 +202,39 @@ class UnitTestRunner {
 
         if (savedMode === undefined) delete process.env.TAIGA_AUTH_MODE;
         else process.env.TAIGA_AUTH_MODE = savedMode;
+      }
+    });
+
+    // Test project identifier resolution (ID, slug, name)
+    await this.test('Project identifier resolution', async () => {
+      const originalSlug = TaigaService.prototype.getProjectBySlug;
+      const originalName = TaigaService.prototype.getProjectByName;
+
+      try {
+        TaigaService.prototype.getProjectBySlug = async () => ({ id: 42 });
+        TaigaService.prototype.getProjectByName = async () => null;
+
+        this.assert(await resolveProjectId('123') === 123, 'Numeric ID should resolve to a number');
+        this.assert(await resolveProjectId('project-slug') === 42, 'Slug should resolve via by_slug');
+
+        TaigaService.prototype.getProjectBySlug = async () => {
+          throw new Error('not a slug');
+        };
+        TaigaService.prototype.getProjectByName = async (name) =>
+          name.trim().toLowerCase() === 'my project' ? { id: 7 } : null;
+
+        this.assert(await resolveProjectId('My Project') === 7, 'Name should resolve case-insensitively');
+
+        let error = '';
+        try {
+          await resolveProjectId('Missing Project');
+        } catch (e) {
+          error = e.message;
+        }
+        this.assert(error.includes('Project not found'), 'Unknown identifiers should report a clear error');
+      } finally {
+        TaigaService.prototype.getProjectBySlug = originalSlug;
+        TaigaService.prototype.getProjectByName = originalName;
       }
     });
 

@@ -23,6 +23,7 @@ const taigaService = new TaigaService();
  */
 export const authenticateTool = {
   name: 'authenticate',
+  description: 'Check or switch the Taiga authentication used by this server. In HTTP/OIDC mode the request bearer token is authoritative and this tool only reports the active identity. In stdio mode it can log in with username/password or an access token, or fall back to environment credentials.',
   schema: {
     username: z.string().optional(),
     password: z.string().optional(),

@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
 import { createSuccessResponse, createErrorResponse, resolveProjectId } from '../utils.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants.js';
+import { createLogger } from '../logger.js';
 
+const logger = createLogger('tools:attachment');
 const taigaService = new TaigaService();
 
 /**
@@ -84,7 +86,7 @@ export const uploadAttachmentTool = {
         `${uploadResult.description ? `- Description: ${uploadResult.description}\n` : ''}`
       );
     } catch (error) {
-      console.error('Error uploading attachment:', error);
+      logger.error('Error uploading attachment:', error);
       return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_UPLOAD_ATTACHMENT}: ${error.message}`);
     }
   }
@@ -117,15 +119,25 @@ export const listAttachmentsTool = {
         );
       }
 
+      // Attachments carry only the owner's user ID; resolve names once
+      let userNames = new Map();
+      try {
+        const users = await taigaService.listUsers();
+        userNames = new Map(users.map(u => [u.id, u.full_name || u.username]));
+      } catch {
+        // Fall back to showing IDs without names
+      }
+
       const attachmentList = attachments.map(att => {
         const sizeKB = (att.size / 1024).toFixed(2);
         const uploadDate = new Date(att.created_date).toLocaleDateString();
+        const ownerName = userNames.get(att.owner) || (att.owner != null ? `User ${att.owner}` : 'Unknown');
         return (
           `**${att.name}**\n` +
           `   - ID: ${att.id}\n` +
           `   - Size: ${sizeKB} KB\n` +
           `   - Uploaded: ${uploadDate}\n` +
-          `   - Uploaded by: ${att.owner_name || 'Unknown'}\n` +
+          `   - Uploaded by: ${ownerName}\n` +
           `${att.description ? `   - Description: ${att.description}\n` : ''}`
         );
       }).join('\n');
@@ -135,8 +147,8 @@ export const listAttachmentsTool = {
         attachmentList
       );
     } catch (error) {
-      console.error('Error listing attachments:', error);
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_LIST_ATTACHMENTS);
+      logger.error('Error listing attachments:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_LIST_ATTACHMENTS}: ${error.message}`);
     }
   }
 };
@@ -169,11 +181,8 @@ export const downloadAttachmentTool = {
         `- File size: ${(result.size / 1024).toFixed(2)} KB`
       );
     } catch (error) {
-      console.error('Error downloading attachment:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.ATTACHMENT_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_DOWNLOAD_ATTACHMENT);
+      logger.error('Error downloading attachment:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_DOWNLOAD_ATTACHMENT}: ${error.message}`);
     }
   }
 };
@@ -184,9 +193,9 @@ export const downloadAttachmentTool = {
  */
 export const deleteAttachmentTool = {
   name: 'deleteAttachment',
-  description: 'Delete an attachment by ID',
+  description: 'Delete an attachment by its ID (shown by listAttachments). Taiga scopes attachments to their item type; this tool probes the issue, user story, and task attachment endpoints until one accepts the delete.',
   schema: {
-    attachmentId: z.number().describe('ID of the attachment to delete')
+    attachmentId: z.number().describe('ID of the attachment to delete (shown by listAttachments)')
   },
   
   handler: async ({ attachmentId }) => {
@@ -195,18 +204,25 @@ export const deleteAttachmentTool = {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      await taigaService.deleteAttachment(attachmentId);
-      
-      return createSuccessResponse(
-        `${SUCCESS_MESSAGES.ATTACHMENT_DELETED}\n\n` +
-        `Attachment ID: ${attachmentId} deleted successfully`
-      );
-    } catch (error) {
-      console.error('Error deleting attachment:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.ATTACHMENT_NOT_FOUND);
+      // Taiga has no global attachment endpoint and rejects a delete through
+      // the wrong item type's endpoint (403), so probe each type in turn.
+      const itemTypes = ['issue', 'user_story', 'task'];
+      let lastError;
+      for (const itemType of itemTypes) {
+        try {
+          await taigaService.deleteAttachment(itemType, attachmentId);
+          return createSuccessResponse(
+            `${SUCCESS_MESSAGES.ATTACHMENT_DELETED}\n\n` +
+            `Attachment ID: ${attachmentId} (${itemType}) deleted successfully`
+          );
+        } catch (error) {
+          lastError = error;
+        }
       }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_DELETE_ATTACHMENT);
+      throw lastError;
+    } catch (error) {
+      logger.error('Error deleting attachment:', error);
+      return createErrorResponse(`${ERROR_MESSAGES.FAILED_TO_DELETE_ATTACHMENT}: ${error.message}`);
     }
   }
 };

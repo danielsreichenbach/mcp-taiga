@@ -46,6 +46,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - mise toolchain configuration (`.mise.toml`)
 - **Tests**: offline HTTP and OAuth test with a mock Keycloak issuer
   (`npm run test:http`), query parser regression tests
+- **Leveled logging**: `LOG_LEVEL` (`error`, `warn`, `info`, `debug`,
+  `silent`). Logs go to stderr, so stdio transport stays clean. Debug level
+  traces HTTP requests, Taiga API calls, and tool invocation times.
+- **MCP resources for Taiga data types**: `taiga://data-types` documents
+  every data type (project, user story, issue, task, epic, sprint, wiki
+  page, tag, membership, comment, attachment, points) with its fields,
+  relationships, and tools. The static `docs://taiga/api` resource was
+  rewritten to match the current server.
+- **Tool descriptions**: all 76 tools now carry a description that tells
+  agents which identifiers to pass and where to find valid values.
+- **Story points**: `createUserStory`, `updateUserStory`, and
+  `batchCreateUserStories` accept a point value (number) or point name
+  (e.g. `"3"`, `"1/2"`, `"?"`). The estimate is resolved against the
+  project's point definitions and applied to one computable role; the
+  other computable roles are reset to the "?" point so `total_points`
+  stays correct.
+- **Project module flags**: `createProject` and `editProject` accept
+  `isEpicsActivated`. Module flags are applied with a follow-up PATCH
+  after creation, because Taiga ignores them during creation.
+- **Roles**: `listRoles` accepts an optional `projectIdentifier` and
+  returns only that project's roles, marked with `[computable points]`.
 
 ### Changed
 
@@ -56,12 +77,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documentation rewritten in Simplified Technical English; stale upstream
   wiki pages in `docs/` replaced by a documentation hub.
 - Bumped `@modelcontextprotocol/sdk` to 1.30.0 and updated test assertions.
+- Service errors now carry Taiga's own message (field errors, HTTP status)
+  instead of a generic string, so agents can correct their input.
 
 ### Fixed
 
+- Tool registration dropped tool descriptions; clients saw empty
+  descriptions for all 76 tools.
+- Batch tools sent `projectId`/`userStoryId` instead of Taiga's
+  `project`/`user_story` keys, so every batch creation failed. Batch
+  issues now resolve type/priority/severity names and reject invalid
+  names per item; batch stories resolve point estimates.
+- `updateUserStory` sent points as a plain number, which Taiga rejected
+  with HTTP 500. Estimates are now role-based payloads.
+- `linkStoryToEpic`/`unlinkStoryFromEpic` patched the user story's epic
+  field, which Taiga 6 silently ignores. They now use the
+  `/epics/{id}/related_userstories` relation API. `unlinkStoryFromEpic`
+  accepts an optional epic ID and unlinks from all epics without one.
+- `resolveProjectId` returned strings, so strict comparisons against the
+  numeric `project` field failed; comment and attachment tools rejected
+  valid issues. Numeric identifiers now resolve to numbers.
+- `resolveIssue` could fall back to a global issue ID from another
+  project. The fallback now rejects issues outside the requested
+  project.
+- `deleteAttachment` used the issues attachments endpoint for every
+  type; Taiga rejects deletes through the wrong item type. The tool now
+  probes the issue, user story, and task endpoints.
+- List views showed raw IDs for issue status, priority, type, and sprint,
+  and user stories showed "No Sprint" while in a sprint. Metadata names
+  are resolved via the issues `filters_data` endpoint and
+  `milestone_name`.
+- Milestone stats showed `[object Object]` for points; the per-role point
+  maps are summed now.
+- Attachment listings showed "Unknown" for the uploader; the owner ID is
+  resolved to a user name.
+- `createIssue` silently fell back to project defaults for unknown
+  status/priority/severity/type names; it now rejects them with the list
+  of valid names.
+- Wiki watch output said "unwatchd" instead of "unwatched".
 - Query parser: named operators (`contains`, `starts`, `ends`, `in`,
   `not_in`) are parsed as operators, `NOT` is honored, bracket array values
   (e.g. `tags:in:[a,b]`) are supported, and result rendering was corrected.
+- Advanced search: query fields now map to Taiga payload fields, so
+  `assignee`, `tags`, `created`, `updated`, `points`, and `user_story`
+  filters match. No-value operators (`field:exists`, `field:null`,
+  `field:empty`) parse correctly. Task searches fetch project tasks with the
+  project id instead of a user story id.
 - Issue resolution: bare numeric identifiers resolve as project references
   first.
 - Comment lifecycle, wiki page resolution, tag handling, and task references

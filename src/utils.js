@@ -9,16 +9,32 @@ const taigaService = new TaigaService();
 
 /**
  * Resolve project identifier to project ID
- * @param {string} projectIdentifier - Project ID or slug
- * @returns {Promise<string>} - Project ID
+ * Numeric identifiers are returned as numbers so they compare equal to the
+ * `project` field of Taiga objects (strict `!==` checks elsewhere depend on it).
+ * @param {string|number} projectIdentifier - Project ID, slug, or name
+ * @returns {Promise<number>} - Project ID
  */
 export async function resolveProjectId(projectIdentifier) {
-  if (!isNaN(projectIdentifier)) {
-    return projectIdentifier;
+  const identifier = String(projectIdentifier ?? '').trim();
+
+  if (identifier === '') {
+    throw new Error('Project identifier cannot be empty');
   }
-  
-  const project = await taigaService.getProjectBySlug(projectIdentifier);
-  return project.id;
+
+  if (!isNaN(identifier)) {
+    return Number(identifier);
+  }
+
+  try {
+    const project = await taigaService.getProjectBySlug(identifier, { silent: true });
+    return project.id;
+  } catch (error) {
+    const project = await taigaService.getProjectByName(identifier);
+    if (project) {
+      return project.id;
+    }
+    throw new Error(`Project not found: ${identifier}`);
+  }
 }
 
 /**
@@ -41,8 +57,9 @@ export async function resolveIssue(issueIdentifier, projectIdentifier) {
   
   // For pure numbers: ambiguous between global issue ID and per-project ref.
   // When a project is given, prefer the ref lookup: bare numbers copied from
-  // the Taiga UI are almost always refs, and a global ID with the same value
-  // points at an unrelated issue. Fall back to the ID lookup if no ref matches.
+  // the Taiga UI are almost always refs. A global ID fallback is only valid
+  // when the issue belongs to the given project, otherwise the lookup would
+  // silently return an unrelated issue from another project.
   if (/^\d+$/.test(issueIdentifier)) {
     if (projectIdentifier) {
       const projectId = await resolveProjectId(projectIdentifier);
@@ -50,7 +67,13 @@ export async function resolveIssue(issueIdentifier, projectIdentifier) {
         return await taigaService.getIssueByRef(issueIdentifier, projectId);
       } catch (refError) {
         try {
-          return await taigaService.getIssue(issueIdentifier);
+          const issue = await taigaService.getIssue(issueIdentifier);
+          if (issue.project !== projectId) {
+            throw new Error(
+              `Issue ID ${issueIdentifier} belongs to project #${issue.project}, not to the requested project #${projectId}`
+            );
+          }
+          return issue;
         } catch (error) {
           throw new Error(`Issue not found by reference number "#${issueIdentifier}" in project or by ID "${issueIdentifier}". Original errors: Ref lookup: ${refError.message}, ID lookup: ${error.message}`);
         }
@@ -204,6 +227,66 @@ export function formatTags(tags) {
 }
 
 /**
+ * Build id -> name maps for issue metadata (priorities, severities, types,
+ * statuses, milestones). Taiga LIST endpoints return raw IDs without the
+ * *_extra_info decorations that GET endpoints provide, so list views need
+ * these maps to show names instead of bare numbers.
+ * @param {number} projectId - Project ID
+ * @returns {Promise<Object>} - Maps keyed by metadata id
+ */
+export async function getIssueMetadataMaps(projectId) {
+  const toMap = list =>
+    Object.fromEntries((list || []).map(item => [item.id, item.name]));
+
+  const [filters, milestones] = await Promise.all([
+    taigaService.getIssueFiltersData(projectId).catch(() => ({})),
+    taigaService.listMilestones(projectId).catch(() => [])
+  ]);
+
+  return {
+    priority: toMap(filters.priorities),
+    severity: toMap(filters.severities),
+    type: toMap(filters.types),
+    status: toMap(filters.statuses),
+    milestone: toMap(milestones)
+  };
+}
+
+/**
+ * Resolve a display name for an issue field.
+ * Prefers the *_extra_info decoration, then the metadata map, then the raw id.
+ */
+function issueFieldName(extraInfo, metaMap, rawId) {
+  const fromExtra = extraInfo?.name;
+  if (fromExtra) return fromExtra;
+  const fromMap = metaMap?.[rawId];
+  if (fromMap) return fromMap;
+  return rawId != null ? `ID ${rawId}` : STATUS_LABELS.UNKNOWN;
+}
+
+/**
+ * Resolve display names for an issue's fields.
+ * Taiga issue responses (GET, LIST, PATCH) carry raw IDs for priority,
+ * severity, type, and milestone — only status, assignee, and owner come with
+ * *_extra_info decorations. Pass the maps from getIssueMetadataMaps() to
+ * render names instead of bare numbers.
+ * @param {Object} issue - Issue object
+ * @param {Object} [meta] - Maps from getIssueMetadataMaps()
+ * @returns {Object} - Display names: status, priority, severity, type, milestone
+ */
+export function issueDisplayNames(issue, meta = {}) {
+  return {
+    status: issueFieldName(issue.status_extra_info, meta.status, issue.status),
+    priority: issueFieldName(issue.priority_extra_info, meta.priority, issue.priority),
+    severity: issueFieldName(issue.severity_extra_info, meta.severity, issue.severity),
+    type: issueFieldName(issue.type_extra_info, meta.type, issue.type),
+    milestone: issue.milestone != null
+      ? issueFieldName(issue.milestone_extra_info, meta.milestone, issue.milestone)
+      : STATUS_LABELS.NO_SPRINT
+  };
+}
+
+/**
  * Format project list for display
  * @param {Array} projects - Array of project objects
  * @returns {string} - Formatted project list
@@ -215,24 +298,30 @@ export function formatProjectList(projects) {
 /**
  * Format user story list for display
  * @param {Array} userStories - Array of user story objects
+ * @param {Object} [meta] - Optional id -> name maps (status, milestone)
  * @returns {string} - Formatted user story list
  */
-export function formatUserStoryList(userStories) {
-  return userStories.map(us => 
-    `- #${us.ref}: ${us.subject} (Status: ${getSafeValue(us.status_extra_info?.name)})`
-  ).join('\n');
+export function formatUserStoryList(userStories, meta = {}) {
+  return userStories.map(us => {
+    const sprint = us.milestone != null
+      ? `, Sprint: ${us.milestone_name || `ID ${us.milestone}`}`
+      : '';
+    return `- #${us.ref} (ID: ${us.id}): ${us.subject} (Status: ${issueFieldName(us.status_extra_info, meta.status, us.status)}${sprint})`;
+  }).join('\n');
 }
 
 /**
  * Format issue list for display
  * @param {Array} issues - Array of issue objects
+ * @param {Object} [meta] - Optional id -> name maps (status, priority, type, milestone)
  * @returns {string} - Formatted issue list
  */
-export function formatIssueList(issues) {
-  return issues.map(issue => `- #${issue.ref}: ${issue.subject}
-  Status: ${getSafeValue(issue.status_extra_info?.name)}
-  Priority: ${getSafeValue(issue.priority_extra_info?.name)}
-  Sprint: ${getSafeValue(issue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}
+export function formatIssueList(issues, meta = {}) {
+  return issues.map(issue => `- #${issue.ref} (ID: ${issue.id}): ${issue.subject}
+  Status: ${issueFieldName(issue.status_extra_info, meta.status, issue.status)}
+  Priority: ${issueFieldName(issue.priority_extra_info, meta.priority, issue.priority)}
+  Type: ${issueFieldName(issue.type_extra_info, meta.type, issue.type)}
+  Sprint: ${issue.milestone != null ? issueFieldName(issue.milestone_extra_info, meta.milestone, issue.milestone) : STATUS_LABELS.NO_SPRINT}
   Assigned: ${getSafeValue(formatUserName(issue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}`).join('\n\n');
 }
 

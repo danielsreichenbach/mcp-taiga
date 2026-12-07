@@ -21,9 +21,10 @@ const taigaService = new TaigaService();
  */
 export const createTaskTool = {
   name: 'createTask',
+  description: 'Create a task under a user story. userStoryIdentifier accepts the user story reference number ("1", "#1") or its global ID (shown by listUserStories). status is a task status name (see listTaskStatuses). Returns the new task with its reference number and global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
-    userStoryIdentifier: z.string().describe('User story ID or reference number'),
+    userStoryIdentifier: z.string().describe('User story reference number (e.g. "1", "#1") or global ID'),
     subject: z.string().describe('Task title/subject'),
     description: z.string().optional().describe('Task description'),
     status: z.string().optional().describe('Status name (e.g., "New", "In progress")'),

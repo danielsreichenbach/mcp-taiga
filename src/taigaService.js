@@ -1,6 +1,42 @@
 import { createAuthenticatedClient, getAuthToken, isAuthConfigured } from './taigaAuth.js';
 import { API_ENDPOINTS, ERROR_MESSAGES } from './constants.js';
 import { fetchAllPaginated } from './pagination.js';
+import { createLogger } from './logger.js';
+
+const logger = createLogger('taiga');
+
+/**
+ * Build an Error that keeps Taiga's own message when the API provides one.
+ * Taiga reports problems as field maps, plain strings, or `_error_message`.
+ * Passing those details back lets agents correct their input instead of
+ * guessing from a generic message.
+ * @param {Error} error - Axios or other error, possibly with a response
+ * @param {string} fallback - Generic message to use when Taiga gives none
+ * @returns {Error}
+ */
+export function describeTaigaError(error, fallback) {
+  const data = error?.response?.data;
+  const status = error?.response?.status;
+  let detail = null;
+
+  if (typeof data === 'string' && data.trim()) {
+    detail = data.trim();
+  } else if (data && typeof data === 'object') {
+    const parts = [];
+    for (const [key, value] of Object.entries(data)) {
+      if (key.startsWith('_')) continue;
+      if (value == null) continue;
+      const text = Array.isArray(value) ? value.join('; ') : String(value);
+      parts.push(key === 'non_field_errors' || key === 'error' ? text : `${key}: ${text}`);
+    }
+    if (parts.length > 0) detail = parts.join(', ');
+  }
+
+  let message = fallback;
+  if (detail && detail !== fallback) message += `: ${detail}`;
+  if (status) message += ` (HTTP ${status})`;
+  return new Error(message);
+}
 
 /**
  * Service for interacting with the Taiga API
@@ -43,8 +79,8 @@ export class TaigaService {
       const allProjects = await fetchAllPaginated(fetchPage);
       return allProjects;
     } catch (error) {
-      console.error('Failed to list projects:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_LIST_PROJECTS);
+      logger.error('Failed to list projects:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_LIST_PROJECTS);
     }
   }
 
@@ -59,25 +95,40 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.PROJECTS}/${projectId}`);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get project ${projectId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_PROJECT);
+      logger.error(`Failed to get project ${projectId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_PROJECT);
     }
   }
 
   /**
    * Get a project by its slug
    * @param {string} slug - Project slug
+   * @param {Object} [options]
+   * @param {boolean} [options.silent=false] - Do not log a failed lookup
    * @returns {Promise<Object>} - Project details
    */
-  async getProjectBySlug(slug) {
+  async getProjectBySlug(slug, { silent = false } = {}) {
     try {
       const client = await createAuthenticatedClient();
       const response = await client.get(`/projects/by_slug?slug=${slug}`);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get project by slug ${slug}:`, error.message);
+      if (!silent) {
+        logger.error(`Failed to get project by slug ${slug}:`, error.message);
+      }
       throw new Error(`Failed to get project details from Taiga`);
     }
+  }
+
+  /**
+   * Get a project by its display name (case-insensitive exact match)
+   * @param {string} name - Project name
+   * @returns {Promise<Object|null>} - Project details, or null if not found
+   */
+  async getProjectByName(name) {
+    const projects = await this.listProjects();
+    const target = String(name).trim().toLowerCase();
+    return projects.find(project => project.name?.trim().toLowerCase() === target) || null;
   }
 
   /**
@@ -102,8 +153,8 @@ export class TaigaService {
       const allUserStories = await fetchAllPaginated(fetchPage);
       return allUserStories;
     } catch (error) {
-      console.error(`Failed to list user stories for project ${projectId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_LIST_USER_STORIES);
+      logger.error(`Failed to list user stories for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_LIST_USER_STORIES);
     }
   }
 
@@ -118,8 +169,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get user story ${userStoryId}:`, error.message);
-      throw new Error('Failed to get user story details from Taiga');
+      logger.error(`Failed to get user story ${userStoryId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get user story details from Taiga');
     }
   }
 
@@ -139,8 +190,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.USER_STORIES, userStoryData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create user story:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_CREATE_USER_STORY);
+      logger.error('Failed to create user story:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_CREATE_USER_STORY);
     }
   }
 
@@ -164,8 +215,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update user story:', error.message);
-      throw new Error('Failed to update user story in Taiga');
+      logger.error('Failed to update user story:', error.message);
+      throw describeTaigaError(error, 'Failed to update user story in Taiga');
     }
   }
 
@@ -179,8 +230,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
     } catch (error) {
-      console.error('Failed to delete user story:', error.message);
-      throw new Error('Failed to delete user story in Taiga');
+      logger.error('Failed to delete user story:', error.message);
+      throw describeTaigaError(error, 'Failed to delete user story in Taiga');
     }
   }
 
@@ -197,8 +248,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get user story statuses for project ${projectId}:`, error.message);
-      throw new Error('Failed to get user story statuses from Taiga');
+      logger.error(`Failed to get user story statuses for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get user story statuses from Taiga');
     }
   }
 
@@ -212,8 +263,8 @@ export class TaigaService {
       const response = await client.get(API_ENDPOINTS.USERS_ME);
       return response.data;
     } catch (error) {
-      console.error('Failed to get current user:', error.message);
-      throw new Error('Failed to get user information from Taiga');
+      logger.error('Failed to get current user:', error.message);
+      throw describeTaigaError(error, 'Failed to get user information from Taiga');
     }
   }
 
@@ -234,8 +285,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.TASKS, taskData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create task:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_CREATE_TASK);
+      logger.error('Failed to create task:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_CREATE_TASK);
     }
   }
 
@@ -261,8 +312,8 @@ export class TaigaService {
       const allTasks = await fetchAllPaginated(fetchPage);
       return allTasks;
     } catch (error) {
-      console.error('Failed to list tasks:', error.message);
-      throw new Error('Failed to list tasks in Taiga');
+      logger.error('Failed to list tasks:', error.message);
+      throw describeTaigaError(error, 'Failed to list tasks in Taiga');
     }
   }
 
@@ -277,8 +328,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.TASKS}/${taskId}`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get task:', error.message);
-      throw new Error('Failed to get task from Taiga');
+      logger.error('Failed to get task:', error.message);
+      throw describeTaigaError(error, 'Failed to get task from Taiga');
     }
   }
 
@@ -302,8 +353,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.TASKS}/${taskId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update task:', error.message);
-      throw new Error('Failed to update task in Taiga');
+      logger.error('Failed to update task:', error.message);
+      throw describeTaigaError(error, 'Failed to update task in Taiga');
     }
   }
 
@@ -317,8 +368,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.TASKS}/${taskId}`);
     } catch (error) {
-      console.error('Failed to delete task:', error.message);
-      throw new Error('Failed to delete task in Taiga');
+      logger.error('Failed to delete task:', error.message);
+      throw describeTaigaError(error, 'Failed to delete task in Taiga');
     }
   }
 
@@ -335,8 +386,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get task statuses for project ${projectId}:`, error.message);
-      throw new Error('Failed to get task statuses from Taiga');
+      logger.error(`Failed to get task statuses for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get task statuses from Taiga');
     }
   }
 
@@ -359,8 +410,8 @@ export class TaigaService {
       if (Array.isArray(data)) return data;
       return data?.[typeKey] || [];
     } catch (error) {
-      console.error('Failed to search Taiga:', error.message);
-      throw new Error('Failed to search Taiga');
+      logger.error('Failed to search Taiga:', error.message);
+      throw describeTaigaError(error, 'Failed to search Taiga');
     }
   }
 
@@ -386,8 +437,8 @@ export class TaigaService {
       const allIssues = await fetchAllPaginated(fetchPage);
       return allIssues;
     } catch (error) {
-      console.error(`Failed to list issues for project ${projectId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_LIST_ISSUES);
+      logger.error(`Failed to list issues for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_LIST_ISSUES);
     }
   }
 
@@ -411,8 +462,28 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.ISSUES, issueData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create issue:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_CREATE_ISSUE);
+      logger.error('Failed to create issue:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_CREATE_ISSUE);
+    }
+  }
+
+  /**
+   * Get issue filter metadata for a project (statuses, priorities, severities,
+   * types, roles, tags). The LIST endpoints return raw IDs without the
+   * *_extra_info decorations, so list views use this to render names.
+   * @param {string} projectId - Project ID
+   * @returns {Promise<Object>} - Filters data object
+   */
+  async getIssueFiltersData(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.ISSUES}/filters_data`, {
+        params: { project: projectId }
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`Failed to get issue filters data for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue filters data from Taiga');
     }
   }
 
@@ -429,8 +500,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue statuses for project ${projectId}:`, error.message);
-      throw new Error('Failed to get issue statuses from Taiga');
+      logger.error(`Failed to get issue statuses for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue statuses from Taiga');
     }
   }
 
@@ -447,8 +518,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue priorities for project ${projectId}:`, error.message);
-      throw new Error('Failed to get issue priorities from Taiga');
+      logger.error(`Failed to get issue priorities for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue priorities from Taiga');
     }
   }
 
@@ -465,8 +536,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue severities for project ${projectId}:`, error.message);
-      throw new Error('Failed to get issue severities from Taiga');
+      logger.error(`Failed to get issue severities for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue severities from Taiga');
     }
   }
 
@@ -483,8 +554,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue types for project ${projectId}:`, error.message);
-      throw new Error('Failed to get issue types from Taiga');
+      logger.error(`Failed to get issue types for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue types from Taiga');
     }
   }
 
@@ -501,8 +572,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get project members for project ${projectId}:`, error.message);
-      throw new Error('Failed to get project members from Taiga');
+      logger.error(`Failed to get project members for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get project members from Taiga');
     }
   }
 
@@ -526,8 +597,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.ISSUES}/${issueId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update issue:', error.message);
-      throw new Error('Failed to update issue in Taiga');
+      logger.error('Failed to update issue:', error.message);
+      throw describeTaigaError(error, 'Failed to update issue in Taiga');
     }
   }
 
@@ -541,8 +612,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.ISSUES}/${issueId}`);
     } catch (error) {
-      console.error('Failed to delete issue:', error.message);
-      throw new Error('Failed to delete issue in Taiga');
+      logger.error('Failed to delete issue:', error.message);
+      throw describeTaigaError(error, 'Failed to delete issue in Taiga');
     }
   }
 
@@ -568,8 +639,8 @@ export class TaigaService {
       const allMilestones = await fetchAllPaginated(fetchPage);
       return allMilestones;
     } catch (error) {
-      console.error(`Failed to list milestones for project ${projectId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_LIST_MILESTONES);
+      logger.error(`Failed to list milestones for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_LIST_MILESTONES);
     }
   }
 
@@ -584,8 +655,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.MILESTONES}/${milestoneId}`);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get milestone ${milestoneId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_MILESTONE);
+      logger.error(`Failed to get milestone ${milestoneId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_MILESTONE);
     }
   }
 
@@ -600,8 +671,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.MILESTONES}/${milestoneId}/stats`);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get milestone stats for ${milestoneId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_MILESTONE_STATS);
+      logger.error(`Failed to get milestone stats for ${milestoneId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_MILESTONE_STATS);
     }
   }
 
@@ -617,8 +688,8 @@ export class TaigaService {
       const response = await client.get(url);
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue ${issueId}:`, error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_ISSUE);
+      logger.error(`Failed to get issue ${issueId}:`, error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_ISSUE);
     }
   }
 
@@ -636,8 +707,8 @@ export class TaigaService {
       const response = await client.get(url, { params });
       return response.data;
     } catch (error) {
-      console.error(`Failed to get issue by ref ${ref}:`, error.message);
-      throw new Error('Failed to get issue by reference from Taiga');
+      logger.error(`Failed to get issue by ref ${ref}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issue by reference from Taiga');
     }
   }
 
@@ -665,8 +736,8 @@ export class TaigaService {
       const allIssues = await fetchAllPaginated(fetchPage);
       return allIssues;
     } catch (error) {
-      console.error(`Failed to get issues for milestone ${milestoneId}:`, error.message);
-      throw new Error('Failed to get issues by milestone from Taiga');
+      logger.error(`Failed to get issues for milestone ${milestoneId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get issues by milestone from Taiga');
     }
   }
 
@@ -686,8 +757,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.MILESTONES, milestoneData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create milestone:', error.message);
-      throw new Error('Failed to create milestone in Taiga');
+      logger.error('Failed to create milestone:', error.message);
+      throw describeTaigaError(error, 'Failed to create milestone in Taiga');
     }
   }
 
@@ -711,8 +782,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.MILESTONES}/${milestoneId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update milestone:', error.message);
-      throw new Error('Failed to update milestone in Taiga');
+      logger.error('Failed to update milestone:', error.message);
+      throw describeTaigaError(error, 'Failed to update milestone in Taiga');
     }
   }
 
@@ -726,8 +797,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.MILESTONES}/${milestoneId}`);
     } catch (error) {
-      console.error('Failed to delete milestone:', error.message);
-      throw new Error('Failed to delete milestone in Taiga');
+      logger.error('Failed to delete milestone:', error.message);
+      throw describeTaigaError(error, 'Failed to delete milestone in Taiga');
     }
   }
 
@@ -764,7 +835,7 @@ export class TaigaService {
           'Bad request. Please check the comment data format.';
         throw new Error(`Failed to add comment to Taiga: ${errorMsg}`);
       } else if (error.response?.status === 403) {
-        throw new Error('Failed to add comment to Taiga: Permission denied. Check your access rights.');
+        throw describeTaigaError(error, 'Failed to add comment to Taiga: Permission denied. Check your access rights.');
       } else if (error.response?.status === 404) {
         throw new Error(`Failed to add comment to Taiga: ${itemType} #${itemId} not found.`);
       } else {
@@ -786,8 +857,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.HISTORY}/${objectType}/${itemId}`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get item history:', error.message);
-      throw new Error('Failed to get item history from Taiga');
+      logger.error('Failed to get item history:', error.message);
+      throw describeTaigaError(error, 'Failed to get item history from Taiga');
     }
   }
 
@@ -809,8 +880,8 @@ export class TaigaService {
         { params: { id: commentId } }
       );
     } catch (error) {
-      console.error('Failed to edit comment:', error.message);
-      throw new Error('Failed to edit comment in Taiga');
+      logger.error('Failed to edit comment:', error.message);
+      throw describeTaigaError(error, 'Failed to edit comment in Taiga');
     }
   }
 
@@ -831,8 +902,8 @@ export class TaigaService {
         { params: { id: commentId } }
       );
     } catch (error) {
-      console.error('Failed to delete comment:', error.message);
-      throw new Error('Failed to delete comment from Taiga');
+      logger.error('Failed to delete comment:', error.message);
+      throw describeTaigaError(error, 'Failed to delete comment from Taiga');
     }
   }
 
@@ -846,8 +917,8 @@ export class TaigaService {
       const response = await client.get(API_ENDPOINTS.USERS_ME);
       return response.data.id;
     } catch (error) {
-      console.error('Failed to get current user:', error.message);
-      throw new Error('Failed to get current user from Taiga');
+      logger.error('Failed to get current user:', error.message);
+      throw describeTaigaError(error, 'Failed to get current user from Taiga');
     }
   }
 
@@ -987,7 +1058,7 @@ export class TaigaService {
       if (error.message.includes('Invalid base64')) {
         throw new Error(`Invalid file data format: ${error.message}`);
       } else if (error.message.includes('cb is not a function')) {
-        console.error('Callback error detected - this might be a form-data compatibility issue');
+        logger.error('Callback error detected - this might be a form-data compatibility issue');
         throw new Error('Upload failed due to form-data callback issue');
       } else if (error.response?.status === 413) {
         throw new Error('File too large for upload');
@@ -1127,8 +1198,8 @@ export class TaigaService {
       
       return response.data;
     } catch (error) {
-      console.error('Failed to list attachments:', error.message);
-      throw new Error('Failed to list attachments from Taiga');
+      logger.error('Failed to list attachments:', error.message);
+      throw describeTaigaError(error, 'Failed to list attachments from Taiga');
     }
   }
 
@@ -1172,23 +1243,28 @@ export class TaigaService {
         writer.on('error', reject);
       });
     } catch (error) {
-      console.error('Failed to download attachment:', error.message);
-      throw new Error('Failed to download attachment from Taiga');
+      logger.error('Failed to download attachment:', error.message);
+      throw describeTaigaError(error, 'Failed to download attachment from Taiga');
     }
   }
 
   /**
-   * Delete attachment by ID
+   * Delete attachment by ID.
+   * The endpoint is type-specific: Taiga rejects a delete through the wrong
+   * resource's endpoint (e.g. deleting a task attachment via /issues/attachments
+   * returns 403), so the item type must match the attachment.
+   * @param {string} itemType - Type of item the attachment belongs to ('issue', 'user_story', 'task')
    * @param {number} attachmentId - ID of the attachment to delete
    * @returns {Promise<void>}
    */
-  async deleteAttachment(attachmentId) {
+  async deleteAttachment(itemType, attachmentId) {
     try {
       const client = await createAuthenticatedClient();
-      await client.delete(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
+      const endpoint = this.getAttachmentEndpoint(itemType);
+      await client.delete(`${endpoint}/${attachmentId}`);
     } catch (error) {
-      console.error('Failed to delete attachment:', error.message);
-      throw new Error('Failed to delete attachment from Taiga');
+      logger.error(`Failed to delete attachment ${attachmentId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to delete attachment');
     }
   }
 
@@ -1227,8 +1303,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.EPICS, epicData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create epic:', error.message);
-      throw new Error('Failed to create epic in Taiga');
+      logger.error('Failed to create epic:', error.message);
+      throw describeTaigaError(error, 'Failed to create epic in Taiga');
     }
   }
 
@@ -1254,8 +1330,8 @@ export class TaigaService {
       const allEpics = await fetchAllPaginated(fetchPage);
       return allEpics;
     } catch (error) {
-      console.error('Failed to list epics:', error.message);
-      throw new Error('Failed to list epics from Taiga');
+      logger.error('Failed to list epics:', error.message);
+      throw describeTaigaError(error, 'Failed to list epics from Taiga');
     }
   }
 
@@ -1270,8 +1346,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.EPICS}/${epicId}`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get epic:', error.message);
-      throw new Error('Failed to get epic details from Taiga');
+      logger.error('Failed to get epic:', error.message);
+      throw describeTaigaError(error, 'Failed to get epic details from Taiga');
     }
   }
 
@@ -1295,8 +1371,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.EPICS}/${epicId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update epic:', error.message);
-      throw new Error('Failed to update epic in Taiga');
+      logger.error('Failed to update epic:', error.message);
+      throw describeTaigaError(error, 'Failed to update epic in Taiga');
     }
   }
 
@@ -1310,57 +1386,57 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.EPICS}/${epicId}`);
     } catch (error) {
-      console.error('Failed to delete epic:', error.message);
-      throw new Error('Failed to delete epic in Taiga');
+      logger.error('Failed to delete epic:', error.message);
+      throw describeTaigaError(error, 'Failed to delete epic in Taiga');
     }
   }
 
   /**
-   * Link User Story to Epic
+   * Link User Story to Epic.
+   * Taiga 6 models the epic <-> user story relation through
+   * /epics/{epicId}/related_userstories. Patching the user story's `epic`
+   * field is accepted but silently ignored, so this uses the relation API.
    * @param {number} userStoryId - User Story ID
    * @param {number} epicId - Epic ID
-   * @returns {Promise<Object>} - Updated User Story
+   * @returns {Promise<Object>} - Related user story object ({epic, user_story, order})
    */
   async linkStoryToEpic(userStoryId, epicId) {
     try {
       const client = await createAuthenticatedClient();
-      
-      // Get current User Story to get version for update
-      const currentStory = await client.get(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
-      const updateData = {
-        epic: epicId,
-        version: currentStory.data.version
-      };
-      
-      const response = await client.patch(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`, updateData);
+      const response = await client.post(
+        `${API_ENDPOINTS.EPICS}/${epicId}/related_userstories`,
+        { epic: epicId, user_story: userStoryId }
+      );
       return response.data;
     } catch (error) {
-      console.error('Failed to link story to epic:', error.message);
-      throw new Error('Failed to link user story to epic');
+      logger.error(`Failed to link story ${userStoryId} to epic ${epicId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to link user story to epic');
     }
   }
 
   /**
-   * Unlink User Story from Epic
+   * Unlink User Story from Epic.
+   * Without an epicId, every epic currently linked to the story is removed.
    * @param {number} userStoryId - User Story ID
-   * @returns {Promise<Object>} - Updated User Story
+   * @param {number} [epicId] - Epic ID; omit to unlink from all linked epics
+   * @returns {Promise<void>}
    */
-  async unlinkStoryFromEpic(userStoryId) {
+  async unlinkStoryFromEpic(userStoryId, epicId) {
     try {
       const client = await createAuthenticatedClient();
-      
-      // Get current User Story to get version for update
-      const currentStory = await client.get(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
-      const updateData = {
-        epic: null,
-        version: currentStory.data.version
-      };
-      
-      const response = await client.patch(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`, updateData);
-      return response.data;
+
+      let epicIds = epicId != null ? [epicId] : [];
+      if (epicId == null) {
+        const story = await client.get(`${API_ENDPOINTS.USER_STORIES}/${userStoryId}`);
+        epicIds = (story.data.epics || []).map(epic => epic.id);
+      }
+
+      for (const id of epicIds) {
+        await client.delete(`${API_ENDPOINTS.EPICS}/${id}/related_userstories/${userStoryId}`);
+      }
     } catch (error) {
-      console.error('Failed to unlink story from epic:', error.message);
-      throw new Error('Failed to unlink user story from epic');
+      logger.error(`Failed to unlink story ${userStoryId} from epic:`, error.message);
+      throw describeTaigaError(error, 'Failed to unlink user story from epic');
     }
   }
 
@@ -1377,8 +1453,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.WIKI, wikiData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create wiki page:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_CREATE_WIKI);
+      logger.error('Failed to create wiki page:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_CREATE_WIKI);
     }
   }
 
@@ -1404,8 +1480,8 @@ export class TaigaService {
       const allWikiPages = await fetchAllPaginated(fetchPage);
       return allWikiPages;
     } catch (error) {
-      console.error('Failed to list wiki pages:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_LIST_WIKI);
+      logger.error('Failed to list wiki pages:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_LIST_WIKI);
     }
   }
 
@@ -1420,8 +1496,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.WIKI}/${wikiPageId}`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get wiki page:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_WIKI);
+      logger.error('Failed to get wiki page:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_WIKI);
     }
   }
 
@@ -1442,8 +1518,8 @@ export class TaigaService {
       });
       return response.data;
     } catch (error) {
-      console.error('Failed to get wiki page by slug:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_GET_WIKI);
+      logger.error('Failed to get wiki page by slug:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_GET_WIKI);
     }
   }
 
@@ -1467,8 +1543,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.WIKI}/${wikiPageId}`, dataWithVersion);
       return response.data;
     } catch (error) {
-      console.error('Failed to update wiki page:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_UPDATE_WIKI);
+      logger.error('Failed to update wiki page:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_UPDATE_WIKI);
     }
   }
 
@@ -1482,8 +1558,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.WIKI}/${wikiPageId}`);
     } catch (error) {
-      console.error('Failed to delete wiki page:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_DELETE_WIKI);
+      logger.error('Failed to delete wiki page:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_DELETE_WIKI);
     }
   }
 
@@ -1503,8 +1579,8 @@ export class TaigaService {
       const response = await client.post(endpoint);
       return response.data;
     } catch (error) {
-      console.error('Failed to watch/unwatch wiki page:', error.message);
-      throw new Error(ERROR_MESSAGES.FAILED_TO_WATCH_WIKI);
+      logger.error('Failed to watch/unwatch wiki page:', error.message);
+      throw describeTaigaError(error, ERROR_MESSAGES.FAILED_TO_WATCH_WIKI);
     }
   }
 
@@ -1519,8 +1595,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.PROJECTS, projectData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create project:', error.message);
-      throw new Error('Failed to create project in Taiga');
+      logger.error('Failed to create project:', error.message);
+      throw describeTaigaError(error, 'Failed to create project in Taiga');
     }
   }
 
@@ -1536,8 +1612,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.PROJECTS}/${projectId}`, updateData);
       return response.data;
     } catch (error) {
-      console.error('Failed to update project:', error.message);
-      throw new Error('Failed to update project in Taiga');
+      logger.error('Failed to update project:', error.message);
+      throw describeTaigaError(error, 'Failed to update project in Taiga');
     }
   }
 
@@ -1552,8 +1628,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.PROJECTS}/${projectId}/stats`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get project stats:', error.message);
-      throw new Error('Failed to get project stats from Taiga');
+      logger.error('Failed to get project stats:', error.message);
+      throw describeTaigaError(error, 'Failed to get project stats from Taiga');
     }
   }
 
@@ -1568,8 +1644,8 @@ export class TaigaService {
       const response = await client.get(`${API_ENDPOINTS.PROJECTS}/${projectId}/tags_colors`);
       return response.data;
     } catch (error) {
-      console.error('Failed to get project tags:', error.message);
-      throw new Error('Failed to get project tags from Taiga');
+      logger.error('Failed to get project tags:', error.message);
+      throw describeTaigaError(error, 'Failed to get project tags from Taiga');
     }
   }
 
@@ -1584,8 +1660,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/create_tag`, tagData);
     } catch (error) {
-      console.error('Failed to create project tag:', error.message);
-      throw new Error('Failed to create project tag in Taiga');
+      logger.error('Failed to create project tag:', error.message);
+      throw describeTaigaError(error, 'Failed to create project tag in Taiga');
     }
   }
 
@@ -1600,8 +1676,8 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/edit_tag`, tagData);
     } catch (error) {
-      console.error('Failed to edit project tag:', error.message);
-      throw new Error('Failed to edit project tag in Taiga');
+      logger.error('Failed to edit project tag:', error.message);
+      throw describeTaigaError(error, 'Failed to edit project tag in Taiga');
     }
   }
 
@@ -1616,15 +1692,17 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.post(`${API_ENDPOINTS.PROJECTS}/${projectId}/delete_tag`, { tag });
     } catch (error) {
-      console.error('Failed to delete project tag:', error.message);
-      throw new Error('Failed to delete project tag in Taiga');
+      logger.error('Failed to delete project tag:', error.message);
+      throw describeTaigaError(error, 'Failed to delete project tag in Taiga');
     }
   }
 
   /**
-   * Create a membership (add or invite a user to a project)
+   * Create a membership (add a user to a project).
+   * Taiga requires the target user to be a contact of the authenticated user;
+   * otherwise it rejects with "The user must be a valid contact".
    * @param {Object} membershipData - { project, role, username }
-   * @returns {Promise<Object>} - Created membership or invitation response
+   * @returns {Promise<Object>} - Created membership
    */
   async createMembership(membershipData) {
     try {
@@ -1632,8 +1710,8 @@ export class TaigaService {
       const response = await client.post(API_ENDPOINTS.MEMBERSHIPS, membershipData);
       return response.data;
     } catch (error) {
-      console.error('Failed to create membership:', error.message);
-      throw new Error('Failed to create membership in Taiga');
+      logger.error('Failed to create membership:', error.message);
+      throw describeTaigaError(error, 'Failed to create membership');
     }
   }
 
@@ -1649,8 +1727,8 @@ export class TaigaService {
       const response = await client.patch(`${API_ENDPOINTS.MEMBERSHIPS}/${membershipId}`, updateData);
       return response.data;
     } catch (error) {
-      console.error('Failed to edit membership:', error.message);
-      throw new Error('Failed to edit membership in Taiga');
+      logger.error(`Failed to edit membership ${membershipId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to edit membership');
     }
   }
 
@@ -1664,25 +1742,28 @@ export class TaigaService {
       const client = await createAuthenticatedClient();
       await client.delete(`${API_ENDPOINTS.MEMBERSHIPS}/${membershipId}`);
     } catch (error) {
-      console.error('Failed to delete membership:', error.message);
-      throw new Error('Failed to delete membership in Taiga');
+      logger.error(`Failed to delete membership ${membershipId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to delete membership');
     }
   }
 
   /**
-   * List roles
+   * List roles, optionally filtered by project. Project roles are the valid
+   * ones for memberships in that project.
+   * @param {number} [projectId] - Restrict to the roles of this project
    * @returns {Promise<Array>} - List of roles
    */
-  async listRoles() {
+  async listRoles(projectId) {
     try {
       const client = await createAuthenticatedClient();
-      const fetchPage = async (params) => {
-        return await client.get(API_ENDPOINTS.ROLES, { params });
+      const params = projectId != null ? { project: projectId } : {};
+      const fetchPage = async (pageParams) => {
+        return await client.get(API_ENDPOINTS.ROLES, { params: { ...params, ...pageParams } });
       };
       return await fetchAllPaginated(fetchPage);
     } catch (error) {
-      console.error('Failed to list roles:', error.message);
-      throw new Error('Failed to list roles from Taiga');
+      logger.error('Failed to list roles:', error.message);
+      throw describeTaigaError(error, 'Failed to list roles from Taiga');
     }
   }
 
@@ -1705,8 +1786,106 @@ export class TaigaService {
       };
       return await fetchAllPaginated(fetchPage);
     } catch (error) {
-      console.error('Failed to list users:', error.message);
-      throw new Error('Failed to list users from Taiga');
+      logger.error('Failed to list users:', error.message);
+      throw describeTaigaError(error, 'Failed to list users from Taiga');
     }
+  }
+
+  /**
+   * Get the point definitions of a project (Taiga role-based estimation).
+   * Each point has id, name (e.g. "1", "1/2", "?"), value (number or null),
+   * and order. The "?" point (value null) means "not estimated".
+   * @param {number} projectId - Project ID
+   * @returns {Promise<Array>} - List of point definitions
+   */
+  async getProjectPoints(projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(API_ENDPOINTS.POINTS, {
+        params: { project: projectId }
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`Failed to get points for project ${projectId}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get story points from Taiga');
+    }
+  }
+
+  /**
+   * Resolve a points spec to the payload accepted by the user story API.
+   *
+   * Taiga stores estimates per role: points = {roleId: pointId}. total_points
+   * is the sum across all computable roles, so the estimate is applied to a
+   * single role and every other computable role is reset to the project's
+   * "?" (not estimated) point. Without this, stale estimates on other roles
+   * would inflate the total.
+   *
+   * @param {number} projectId - Project ID
+   * @param {number|string|null} pointsSpec - Point value (number), point name
+   *   (string, e.g. "3" or "1/2"), or null/"?" to clear the estimate
+   * @param {Object} [currentPoints] - The story's current points map, used to
+   *   keep the estimate on the same role when possible
+   * @returns {Promise<Object>} - { points: {roleId: pointId}, pointName, pointValue }
+   */
+  async resolveStoryPointsPayload(projectId, pointsSpec, currentPoints) {
+    const [pointDefs, computableRoles] = await Promise.all([
+      this.getProjectPoints(projectId),
+      this.listRoles(projectId).then(roles => roles.filter(role => role.computable))
+    ]);
+
+    if (computableRoles.length === 0) {
+      throw new Error(
+        `Project #${projectId} has no role with computable points; story points cannot be estimated there`
+      );
+    }
+
+    const notEstimated = pointDefs.find(point => point.value == null);
+    let target = null;
+
+    if (pointsSpec == null || pointsSpec === '?') {
+      target = notEstimated || null;
+      if (!target) {
+        throw new Error('Project has no "not estimated" (?) point to clear with');
+      }
+    } else if (typeof pointsSpec === 'number') {
+      target = pointDefs.find(point => point.value === pointsSpec);
+      if (!target) {
+        const names = pointDefs.map(p => p.name).join(', ');
+        throw new Error(
+          `No point with value ${pointsSpec} in project #${projectId}. Available: ${names}`
+        );
+      }
+    } else {
+      const name = String(pointsSpec).toLowerCase();
+      target = pointDefs.find(point => String(point.name).toLowerCase() === name);
+      if (!target) {
+        const numeric = Number(pointsSpec);
+        if (!isNaN(numeric)) {
+          target = pointDefs.find(point => point.value === numeric);
+        }
+      }
+      if (!target) {
+        const names = pointDefs.map(p => p.name).join(', ');
+        throw new Error(
+          `No point named "${pointsSpec}" in project #${projectId}. Available: ${names}`
+        );
+      }
+    }
+
+    // Keep the estimate on the role that already carries one when possible.
+    const existingRoleKeys = Object.keys(currentPoints || {}).map(Number);
+    const targetRole =
+      computableRoles.find(role => existingRoleKeys.includes(role.id)) || computableRoles[0];
+
+    const points = { [targetRole.id]: target.id };
+    if (notEstimated) {
+      for (const role of computableRoles) {
+        if (role.id !== targetRole.id) {
+          points[role.id] = notEstimated.id;
+        }
+      }
+    }
+
+    return { points, pointName: target.name, pointValue: target.value };
   }
 }

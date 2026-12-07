@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
 import { createSuccessResponse, createErrorResponse, resolveProjectId } from '../utils.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES, RESPONSE_TEMPLATES } from '../constants.js';
+import { createLogger } from '../logger.js';
 
+const logger = createLogger('tools:wiki');
 const taigaService = new TaigaService();
 
 /**
@@ -68,7 +70,7 @@ export const createWikiPageTool = {
         `- Watchers: ${result.watchers?.length || 0}`
       );
     } catch (error) {
-      console.error('Failed to create wiki page:', error);
+      logger.error('Failed to create wiki page:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_CREATE_WIKI);
     }
   }
@@ -119,7 +121,7 @@ export const listWikiPagesTool = {
         wikiList
       );
     } catch (error) {
-      console.error('Failed to list wiki pages:', error);
+      logger.error('Failed to list wiki pages:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_LIST_WIKI);
     }
   }
@@ -174,7 +176,7 @@ export const getWikiPageTool = {
         `${wikiPage.content || 'This Wiki page has no content'}`
       );
     } catch (error) {
-      console.error('Failed to get wiki page:', error);
+      logger.error('Failed to get wiki page:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_GET_WIKI);
     }
   }
@@ -234,7 +236,7 @@ export const updateWikiPageTool = {
         `- Watchers: ${result.watchers?.length || 0}`
       );
     } catch (error) {
-      console.error('Failed to update wiki page:', error);
+      logger.error('Failed to update wiki page:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_UPDATE_WIKI);
     }
   }
@@ -288,7 +290,7 @@ export const deleteWikiPageTool = {
         `⚠️ Note: this action is irreversible`
       );
     } catch (error) {
-      console.error('Failed to delete wiki page:', error);
+      logger.error('Failed to delete wiki page:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_DELETE_WIKI);
     }
   }
@@ -338,7 +340,7 @@ export const watchWikiPageTool = {
       
       return createSuccessResponse(
         `${SUCCESS_MESSAGES.WIKI_PAGE_WATCHED}\n\n` +
-        `${actionIcon} **Wiki page ${action.toLowerCase()}d successfully**\n` +
+        `${actionIcon} **Wiki page ${action.toLowerCase()}ed successfully**\n` +
         `- Wiki: ${wikiSlug}\n` +
         `- Wiki ID: ${wikiPageId}\n` +
         `- Project: ${resolvedProject.name}\n` +
@@ -347,7 +349,7 @@ export const watchWikiPageTool = {
         `${watch ? '🔔 You will receive notifications about changes to this Wiki page' : '🔕 You will no longer receive notifications about this Wiki page'}`
       );
     } catch (error) {
-      console.error('Failed to watch/unwatch wiki page:', error);
+      logger.error('Failed to watch/unwatch wiki page:', error);
       return createErrorResponse(error.message || ERROR_MESSAGES.FAILED_TO_WATCH_WIKI);
     }
   }

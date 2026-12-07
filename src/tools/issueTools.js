@@ -14,6 +14,8 @@ import {
   getSafeValue,
   formatUserName,
   formatTags,
+  getIssueMetadataMaps,
+  issueDisplayNames,
   createErrorResponse,
   createSuccessResponse
 } from '../utils.js';
@@ -25,19 +27,23 @@ const taigaService = new TaigaService();
  */
 export const listIssuesTool = {
   name: 'listIssues',
+  description: 'List all issues of a project with their reference number, global ID, subject, status, priority, type, sprint, and assignee. Use the global ID or "#ref" with projectIdentifier for getIssue, updateIssueStatus, editIssue, and deleteIssue.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
   handler: async ({ projectIdentifier }) => {
     try {
       const projectId = await resolveProjectId(projectIdentifier);
-      const issues = await taigaService.listIssues(projectId);
+      const [issues, meta] = await Promise.all([
+        taigaService.listIssues(projectId),
+        getIssueMetadataMaps(projectId)
+      ]);
 
       if (issues.length === 0) {
         return createErrorResponse(RESPONSE_TEMPLATES.NO_ISSUES);
       }
 
-      const issuesText = `Issues in Project:\n\n${formatIssueList(issues)}`;
+      const issuesText = `Issues in Project:\n\n${formatIssueList(issues, meta)}`;
       return createSuccessResponse(issuesText);
     } catch (error) {
       return createErrorResponse(`Failed to list issues: ${error.message}`);
@@ -50,6 +56,7 @@ export const listIssuesTool = {
  */
 export const updateIssueStatusTool = {
   name: 'updateIssueStatus',
+  description: 'Change the status of an issue by status name (e.g. "New", "In progress", "Closed"). Use listIssueStatuses to see the valid names for the project.',
   schema: {
     issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     status: z.string().describe('Name of the target status (e.g., "In Progress", "Done")'),
@@ -70,16 +77,18 @@ export const updateIssueStatusTool = {
         );
       }
 
+      const meta = await getIssueMetadataMaps(projectId);
       const updatedIssue = await taigaService.updateIssue(issue.id, { status: statusId });
+      const names = issueDisplayNames(updatedIssue, meta);
 
-      const successMessage = `Successfully updated status for issue #${updatedIssue.ref} to "${updatedIssue.status_extra_info?.name}".
+      const successMessage = `Successfully updated status for issue #${updatedIssue.ref} to "${names.status}".
 
 Issue Details:
 - Subject: ${updatedIssue.subject}
 - Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}
-- New Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
+- New Status: ${names.status}
 - Assigned to: ${getSafeValue(formatUserName(updatedIssue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}
-- Sprint: ${getSafeValue(updatedIssue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}`;
+- Sprint: ${names.milestone}`;
 
       return createSuccessResponse(successMessage);
     } catch (error) {
@@ -93,6 +102,7 @@ Issue Details:
  */
 export const getIssueTool = {
   name: 'getIssue',
+  description: 'Get full details of one issue: status, priority, severity, type, sprint, assignee, description, and tags. Accepts the global issue ID or "#ref" (with projectIdentifier).',
   schema: {
     issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
@@ -100,19 +110,22 @@ export const getIssueTool = {
   handler: async ({ issueIdentifier, projectIdentifier }) => {
     try {
       const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const meta = await getIssueMetadataMaps(issue.project);
+      const names = issueDisplayNames(issue, meta);
 
       const issueDetails = `Issue Details: #${issue.ref} - ${issue.subject}
 
 📋 Basic Information:
+- ID: ${issue.id}
 - Project: ${getSafeValue(issue.project_extra_info?.name)}
-- Status: ${getSafeValue(issue.status_extra_info?.name)}
-- Priority: ${getSafeValue(issue.priority_extra_info?.name)}
-- Severity: ${getSafeValue(issue.severity_extra_info?.name)}
-- Type: ${getSafeValue(issue.type_extra_info?.name)}
+- Status: ${names.status}
+- Priority: ${names.priority}
+- Severity: ${names.severity}
+- Type: ${names.type}
 
 🎯 Assignment:
 - Assigned to: ${getSafeValue(formatUserName(issue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}
-- Sprint: ${getSafeValue(issue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}
+- Sprint: ${names.milestone}
 
 📅 Timeline:
 - Created: ${formatDateTime(issue.created_date)}
@@ -135,12 +148,13 @@ ${getSafeValue(issue.description, STATUS_LABELS.NO_DESCRIPTION)}
  */
 export const createIssueTool = {
   name: 'createIssue',
+  description: 'Create an issue in a project. status/priority/severity/type are names, resolved against the project\'s values (see listIssueStatuses, listIssuePriorities, listIssueSeverities, listIssueTypes); an unknown name is rejected instead of silently using the default. Returns the new issue with its reference number and global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     subject: z.string().describe('Issue title/subject'),
     description: z.string().optional().describe('Issue description'),
     status: z.string().optional().describe('Status name (e.g., "New", "In progress")'),
-    priority: z.string().optional().describe('Priority name (e.g., "Low", "High")'),
+    priority: z.string().optional().describe('Priority name (e.g., "Low", "Normal", "High")'),
     severity: z.string().optional().describe('Severity name (e.g., "Minor", "Critical")'),
     type: z.string().optional().describe('Issue type name (e.g., "Bug", "Enhancement")'),
     tags: z.array(z.string()).optional().describe('Array of tags'),
@@ -149,33 +163,23 @@ export const createIssueTool = {
     try {
       const projectId = await resolveProjectId(projectIdentifier);
 
-      // Get status ID if a status name was provided
-      let statusId = undefined;
-      if (status) {
-        const statuses = await taigaService.getIssueStatuses(projectId);
-        statusId = findIdByName(statuses, status);
-      }
+      // Resolve names to IDs; reject unknown names instead of falling back
+      // silently to the project defaults.
+      const resolveName = async (kind, name, fetcher) => {
+        if (!name) return undefined;
+        const items = await fetcher();
+        const id = findIdByName(items, name);
+        if (id === undefined) {
+          const available = items.map(item => item.name).join(', ');
+          throw new Error(`Invalid ${kind} "${name}". Available ${kind}s: ${available}`);
+        }
+        return id;
+      };
 
-      // Get priority ID if a priority name was provided
-      let priorityId = undefined;
-      if (priority) {
-        const priorities = await taigaService.getIssuePriorities(projectId);
-        priorityId = findIdByName(priorities, priority);
-      }
-
-      // Get severity ID if a severity name was provided
-      let severityId = undefined;
-      if (severity) {
-        const severities = await taigaService.getIssueSeverities(projectId);
-        severityId = findIdByName(severities, severity);
-      }
-
-      // Get type ID if a type name was provided
-      let typeId = undefined;
-      if (type) {
-        const types = await taigaService.getIssueTypes(projectId);
-        typeId = findIdByName(types, type);
-      }
+      const statusId = await resolveName('status', status, () => taigaService.getIssueStatuses(projectId));
+      const priorityId = await resolveName('priority', priority, () => taigaService.getIssuePriorities(projectId));
+      const severityId = await resolveName('severity', severity, () => taigaService.getIssueSeverities(projectId));
+      const typeId = await resolveName('type', type, () => taigaService.getIssueTypes(projectId));
 
       // Create the issue
       const issueData = {
@@ -190,15 +194,18 @@ export const createIssueTool = {
       };
 
       const createdIssue = await taigaService.createIssue(issueData);
+      const meta = await getIssueMetadataMaps(projectId);
+      const names = issueDisplayNames(createdIssue, meta);
 
       const creationDetails = `${SUCCESS_MESSAGES.ISSUE_CREATED}
 
 Subject: ${createdIssue.subject}
 Reference: #${createdIssue.ref}
-Status: ${getSafeValue(createdIssue.status_extra_info?.name, 'Default status')}
-Priority: ${getSafeValue(createdIssue.priority_extra_info?.name, 'Default priority')}
-Severity: ${getSafeValue(createdIssue.severity_extra_info?.name, 'Default severity')}
-Type: ${getSafeValue(createdIssue.type_extra_info?.name, 'Default type')}
+Global ID: ${createdIssue.id}
+Status: ${names.status}
+Priority: ${names.priority}
+Severity: ${names.severity}
+Type: ${names.type}
 Project: ${getSafeValue(createdIssue.project_extra_info?.name)}`;
 
       return createSuccessResponse(creationDetails);
@@ -213,9 +220,10 @@ Project: ${getSafeValue(createdIssue.project_extra_info?.name)}`;
  */
 export const addIssueToSprintTool = {
   name: 'addIssueToSprint',
+  description: 'Move an issue into a sprint (milestone), or remove it from its sprint. sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take the issue out of its sprint.',
   schema: {
     issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
-    sprintIdentifier: z.string().describe('Sprint ID or name (or "remove" to remove from sprint)'),
+    sprintIdentifier: z.string().describe('Sprint name or ID (or "remove"/"none" to remove from sprint)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
   },
   handler: async ({ issueIdentifier, sprintIdentifier, projectIdentifier }) => {
@@ -224,6 +232,7 @@ export const addIssueToSprintTool = {
       const issue = await resolveIssue(issueIdentifier, projectIdentifier);
       
       let milestoneId = null;
+      let sprintName = null;
       
       // Handle sprint removal
       if (sprintIdentifier.toLowerCase() === 'remove' || sprintIdentifier.toLowerCase() === 'none') {
@@ -268,6 +277,7 @@ export const addIssueToSprintTool = {
         }
         
         milestoneId = sprint.id;
+        sprintName = sprint.name;
       }
       
       // Update the issue with the new milestone
@@ -277,15 +287,12 @@ export const addIssueToSprintTool = {
       
       const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
       
+      // PATCH responses carry the milestone ID only; use the resolved name.
       const sprintDetails = `${SUCCESS_MESSAGES.ISSUE_CREATED.replace('created', 'sprint assignment updated')}
 
 Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
-Sprint: ${milestoneId ? 
-  (updatedIssue.milestone_extra_info?.name || 'Unknown sprint') : 
-  'Removed from sprint'
-}
-Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}
-Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}`;
+Sprint: ${milestoneId ? (sprintName || `ID ${milestoneId}`) : 'Removed from sprint'}
+Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
 
       return createSuccessResponse(sprintDetails);
     } catch (error) {
@@ -299,6 +306,7 @@ Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}`;
  */
 export const assignIssueTool = {
   name: 'assignIssue',
+  description: 'Assign an issue to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). Use listProjectMembers to see valid assignees.',
   schema: {
     issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     assignee: z.string().describe('Username or user ID to assign the issue to (or "unassign" to remove assignment)'),
@@ -359,8 +367,7 @@ Assigned to: ${assignedToId ?
   (formatUserName(updatedIssue.assigned_to_extra_info) || 'Unknown user') : 
   'Unassigned'
 }
-Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}
-Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}`;
+Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
 
       return createSuccessResponse(assignmentDetails);
     } catch (error) {
@@ -374,7 +381,7 @@ Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}`;
  */
 export const editIssueTool = {
   name: 'editIssue',
-  description: 'Update an issue\'s subject, description, tags, or assignee. Only provided fields are changed.',
+  description: 'Update an issue\'s subject, description, tags, or assignee. Only provided fields are changed. tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
   schema: {
     issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     subject: z.string().optional().describe('New subject'),
@@ -430,12 +437,14 @@ export const editIssueTool = {
         return createErrorResponse('No update fields provided. Provide subject, description, tags, or assignee.');
       }
 
+      const meta = await getIssueMetadataMaps(issue.project);
       const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
+      const names = issueDisplayNames(updatedIssue, meta);
 
       const updateDetails = `Issue updated successfully
 
 Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
-Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
+Status: ${names.status}
 Assigned to: ${updatedIssue.assigned_to ? (formatUserName(updatedIssue.assigned_to_extra_info) || 'Unknown user') : 'Unassigned'}
 Tags: ${formatTags(updatedIssue.tags) || 'None'}`;
 
@@ -489,7 +498,7 @@ function formatMetadataList(items, kind, projectId) {
  */
 export const listIssueStatusesTool = {
   name: 'listIssueStatuses',
-  description: 'List the issue statuses available in a project, with their IDs',
+  description: 'List the issue statuses available in a project, with their IDs. Status names are what createIssue/updateIssueStatus expect (e.g. "New", "In progress", "Closed").',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -510,7 +519,7 @@ export const listIssueStatusesTool = {
  */
 export const listIssueTypesTool = {
   name: 'listIssueTypes',
-  description: 'List the issue types available in a project (e.g., bug, task, enhancement), with their IDs',
+  description: 'List the issue types available in a project (e.g. Bug, Question, Enhancement), with their IDs. Type names are what createIssue expects.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -531,7 +540,7 @@ export const listIssueTypesTool = {
  */
 export const listIssuePrioritiesTool = {
   name: 'listIssuePriorities',
-  description: 'List the issue priorities available in a project, with their IDs',
+  description: 'List the issue priorities available in a project (e.g. Low, Normal, High), with their IDs. Priority names are what createIssue expects.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -552,7 +561,7 @@ export const listIssuePrioritiesTool = {
  */
 export const listIssueSeveritiesTool = {
   name: 'listIssueSeverities',
-  description: 'List the issue severities available in a project, with their IDs',
+  description: 'List the issue severities available in a project (e.g. Wishlist, Minor, Normal, Important, Critical), with their IDs. Severity names are what createIssue expects.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

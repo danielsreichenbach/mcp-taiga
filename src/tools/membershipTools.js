@@ -14,7 +14,7 @@ const taigaService = new TaigaService();
  */
 export const createMembershipTool = {
   name: 'createMembership',
-  description: 'Add or invite a user to a project. Taiga sends an invitation email if the user is not a member yet.',
+  description: 'Add a user to a project. Taiga requires the user to already be a contact of the authenticated user; otherwise it rejects with "The user must be a valid contact". Use listRoles (with the project filter) to find a valid role ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     role: z.number().describe('Role ID (use listRoles to find valid roles)'),
@@ -87,19 +87,23 @@ export const deleteMembershipTool = {
  */
 export const listRolesTool = {
   name: 'listRoles',
-  description: 'List the available roles with their IDs, needed for memberships',
-  schema: {},
+  description: 'List roles with their IDs, needed for memberships. Pass projectIdentifier to list only that project\'s roles — those are the valid ones for createMembership/editMembership in the project. Without it, all instance-wide roles are returned.',
+  schema: {
+    projectIdentifier: z.string().optional().describe('Project ID or slug; omit to list all roles')
+  },
 
-  handler: async () => {
+  handler: async ({ projectIdentifier }) => {
     try {
-      const roles = await taigaService.listRoles();
+      const projectId = projectIdentifier ? await resolveProjectId(projectIdentifier) : undefined;
+      const roles = await taigaService.listRoles(projectId);
 
       if (!roles || roles.length === 0) {
         return createErrorResponse('No roles found');
       }
 
-      const list = roles.map(r => `- ${r.name} (ID: ${r.id})${r.description ? `: ${r.description}` : ''}`).join('\n');
-      return createSuccessResponse(`Available roles:\n\n${list}`);
+      const list = roles.map(r => `- ${r.name} (ID: ${r.id})${r.description ? `: ${r.description}` : ''}${r.computable ? ' [computable points]' : ''}`).join('\n');
+      const scope = projectId != null ? ` in project #${projectId}` : '';
+      return createSuccessResponse(`Available roles${scope}:\n\n${list}`);
     } catch (error) {
       return createErrorResponse(`Failed to list roles: ${error.message}`);
     }

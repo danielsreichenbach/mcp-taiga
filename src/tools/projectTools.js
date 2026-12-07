@@ -21,6 +21,7 @@ const taigaService = new TaigaService();
  */
 export const listProjectsTool = {
   name: 'listProjects',
+  description: 'List all Taiga projects the authenticated user can see, with their IDs and slugs. Use the ID or slug as projectIdentifier for all project-scoped tools.',
   schema: {},
   handler: async () => {
     try {
@@ -43,6 +44,7 @@ export const listProjectsTool = {
  */
 export const getProjectTool = {
   name: 'getProject',
+  description: 'Get details of one project: name, ID, slug, description, member count, and which modules (issues, kanban, backlog, wiki, epics) are activated.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -63,6 +65,8 @@ export const getProjectTool = {
         project = await taigaService.getProjectBySlug(projectIdentifier);
       }
 
+      const yesNo = value => (value ? 'Yes' : 'No');
+
       const projectDetails = `Project Details:
 
 Name: ${project.name}
@@ -70,7 +74,15 @@ ID: ${project.id}
 Slug: ${project.slug}
 Description: ${getSafeValue(project.description, 'No description')}
 Created: ${formatDateTime(project.created_date)}
-Total Members: ${project.total_memberships}`;
+Total Members: ${project.total_memberships}
+Private: ${yesNo(project.is_private)}
+
+Modules:
+- Issues: ${yesNo(project.is_issues_activated)}
+- Kanban: ${yesNo(project.is_kanban_activated)}
+- Backlog: ${yesNo(project.is_backlog_activated)}
+- Wiki: ${yesNo(project.is_wiki_activated)}
+- Epics: ${yesNo(project.is_epics_activated)}`;
 
       return createSuccessResponse(projectDetails);
     } catch (error) {
@@ -97,10 +109,11 @@ export const listProjectMembersTool = {
         return createErrorResponse(`No members found for project #${projectId}`);
       }
 
-      // Role names are decoration; fall back to IDs if the lookup fails
+      // Role names are decoration; fall back to IDs if the lookup fails.
+      // Project-scoped roles match the role IDs used by memberships.
       let roles = [];
       try {
-        roles = await taigaService.listRoles();
+        roles = await taigaService.listRoles(projectId);
       } catch {
         // Keep going without role names
       }
@@ -122,7 +135,7 @@ export const listProjectMembersTool = {
  */
 export const createProjectTool = {
   name: 'createProject',
-  description: 'Create a new Taiga project',
+  description: 'Create a new Taiga project. Module flags (issues, kanban, backlog, wiki, epics) are applied after creation, because Taiga ignores them during creation and uses the template defaults.',
   schema: {
     name: z.string().describe('Project name'),
     description: z.string().optional().describe('Project description'),
@@ -130,27 +143,38 @@ export const createProjectTool = {
     isIssuesActivated: z.boolean().optional().describe('Activate the issues module'),
     isKanbanActivated: z.boolean().optional().describe('Activate the kanban module'),
     isBacklogActivated: z.boolean().optional().describe('Activate the backlog module'),
-    isWikiActivated: z.boolean().optional().describe('Activate the wiki module')
+    isWikiActivated: z.boolean().optional().describe('Activate the wiki module'),
+    isEpicsActivated: z.boolean().optional().describe('Activate the epics module')
   },
 
-  handler: async ({ name, description, isPrivate, isIssuesActivated, isKanbanActivated, isBacklogActivated, isWikiActivated }) => {
+  handler: async ({ name, description, isPrivate, isIssuesActivated, isKanbanActivated, isBacklogActivated, isWikiActivated, isEpicsActivated }) => {
     try {
       const projectData = { name };
       if (description !== undefined) projectData.description = description;
       if (isPrivate !== undefined) projectData.is_private = isPrivate;
-      if (isIssuesActivated !== undefined) projectData.is_issues_activated = isIssuesActivated;
-      if (isKanbanActivated !== undefined) projectData.is_kanban_activated = isKanbanActivated;
-      if (isBacklogActivated !== undefined) projectData.is_backlog_activated = isBacklogActivated;
-      if (isWikiActivated !== undefined) projectData.is_wiki_activated = isWikiActivated;
 
       const project = await taigaService.createProject(projectData);
 
+      // Taiga ignores module flags at creation (the creation template wins);
+      // a follow-up PATCH honors them.
+      const moduleFlags = {};
+      if (isIssuesActivated !== undefined) moduleFlags.is_issues_activated = isIssuesActivated;
+      if (isKanbanActivated !== undefined) moduleFlags.is_kanban_activated = isKanbanActivated;
+      if (isBacklogActivated !== undefined) moduleFlags.is_backlog_activated = isBacklogActivated;
+      if (isWikiActivated !== undefined) moduleFlags.is_wiki_activated = isWikiActivated;
+      if (isEpicsActivated !== undefined) moduleFlags.is_epics_activated = isEpicsActivated;
+
+      let updated = project;
+      if (Object.keys(moduleFlags).length > 0) {
+        updated = await taigaService.editProject(project.id, moduleFlags);
+      }
+
       return createSuccessResponse(`Project created successfully
 
-Name: ${project.name}
-ID: ${project.id}
-Slug: ${project.slug}
-Private: ${project.is_private ? 'Yes' : 'No'}`);
+Name: ${updated.name}
+ID: ${updated.id}
+Slug: ${updated.slug}
+Private: ${updated.is_private ? 'Yes' : 'No'}`);
     } catch (error) {
       return createErrorResponse(`Failed to create project: ${error.message}`);
     }
@@ -171,10 +195,11 @@ export const editProjectTool = {
     isIssuesActivated: z.boolean().optional().describe('Activate or deactivate the issues module'),
     isKanbanActivated: z.boolean().optional().describe('Activate or deactivate the kanban module'),
     isBacklogActivated: z.boolean().optional().describe('Activate or deactivate the backlog module'),
-    isWikiActivated: z.boolean().optional().describe('Activate or deactivate the wiki module')
+    isWikiActivated: z.boolean().optional().describe('Activate or deactivate the wiki module'),
+    isEpicsActivated: z.boolean().optional().describe('Activate or deactivate the epics module')
   },
 
-  handler: async ({ projectIdentifier, name, description, isPrivate, isIssuesActivated, isKanbanActivated, isBacklogActivated, isWikiActivated }) => {
+  handler: async ({ projectIdentifier, name, description, isPrivate, isIssuesActivated, isKanbanActivated, isBacklogActivated, isWikiActivated, isEpicsActivated }) => {
     try {
       const projectId = await resolveProjectId(projectIdentifier);
 
@@ -186,6 +211,7 @@ export const editProjectTool = {
       if (isKanbanActivated !== undefined) updateData.is_kanban_activated = isKanbanActivated;
       if (isBacklogActivated !== undefined) updateData.is_backlog_activated = isBacklogActivated;
       if (isWikiActivated !== undefined) updateData.is_wiki_activated = isWikiActivated;
+      if (isEpicsActivated !== undefined) updateData.is_epics_activated = isEpicsActivated;
 
       if (Object.keys(updateData).length === 0) {
         return createErrorResponse('No update fields provided.');

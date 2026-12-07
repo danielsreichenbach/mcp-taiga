@@ -48,6 +48,7 @@ uses [mise](https://mise.jdx.dev) (see `.mise.toml`).
 src/
 ├── index.js          # entry point; selects stdio or http transport
 ├── server.js         # creates the MCP server, registers all tools
+├── resources.js      # static MCP resources for Taiga data types
 ├── http.js           # Streamable HTTP server, OAuth metadata, auth router
 ├── auth/
 │   ├── context.js    # per-request auth info (HTTP user identity)
@@ -139,7 +140,11 @@ environment file, the Keycloak configuration, and troubleshooting.
 - Match the style of the surrounding code. Keep changes surgical.
 - Use `createSuccessResponse` and `createErrorResponse` from `utils.js` for
   tool responses.
-- Use `resolveProjectId` for project identifiers (numeric ID or slug).
+- Every tool definition needs a `description` that tells agents which
+  identifiers to pass and where to find valid values.
+- Data-type knowledge (field shapes, relationships) belongs in
+  `src/resources.js`, not in tool descriptions.
+- Use `resolveProjectId` for project identifiers (numeric ID, slug, or name).
 - Use `fetchAllPaginated` from `pagination.js` for list endpoints. Taiga uses
   header-based pagination (`X-Taiga-Next`).
 - All user-facing text is English. Do not add other languages to tool output.

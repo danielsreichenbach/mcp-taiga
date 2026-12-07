@@ -183,6 +183,16 @@ export function getSafeValue(value, defaultValue = STATUS_LABELS.UNKNOWN) {
 }
 
 /**
+ * Display name of a user carried in a Taiga `*_extra_info` object.
+ * Taiga provides `full_name_display` and `username` there — not `full_name`.
+ * @param {Object} extraInfo - assigned_to_extra_info / owner_extra_info object
+ * @returns {string|null} - Best available name, or null when nothing is set
+ */
+export function formatUserName(extraInfo) {
+  return extraInfo?.full_name_display || extraInfo?.full_name || extraInfo?.username || null;
+}
+
+/**
  * Format a tags list for display.
  * Taiga may return tags as strings or as [name, color] pairs.
  * @param {Array} tags - Array of tags
@@ -223,7 +233,7 @@ export function formatIssueList(issues) {
   Status: ${getSafeValue(issue.status_extra_info?.name)}
   Priority: ${getSafeValue(issue.priority_extra_info?.name)}
   Sprint: ${getSafeValue(issue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}
-  Assigned: ${getSafeValue(issue.assigned_to_extra_info?.full_name, STATUS_LABELS.UNASSIGNED)}`).join('\n\n');
+  Assigned: ${getSafeValue(formatUserName(issue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}`).join('\n\n');
 }
 
 /**
@@ -251,5 +261,5 @@ export function formatSprintIssues(issues) {
   return issues.map(issue => `🔸 #${issue.ref}: ${issue.subject}
    Status: ${getSafeValue(issue.status_extra_info?.name)}
    Priority: ${getSafeValue(issue.priority_extra_info?.name)}
-   Assigned: ${getSafeValue(issue.assigned_to_extra_info?.full_name, STATUS_LABELS.UNASSIGNED)}`).join('\n\n');
+   Assigned: ${getSafeValue(formatUserName(issue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}`).join('\n\n');
 }

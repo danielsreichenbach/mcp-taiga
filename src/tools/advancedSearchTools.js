@@ -9,7 +9,8 @@ import {
   resolveProjectId,
   createErrorResponse,
   createSuccessResponse,
-  formatDateTime
+  formatDateTime,
+  formatUserName
 } from '../utils.js';
 
 import { QueryParser } from '../query/QueryParser.js';
@@ -192,17 +193,17 @@ function formatSearchItem(item, type, index) {
   if (type === 'issues') {
     const priority = item.priority_extra_info?.name || item.priority || 'Normal';
     const type_name = item.type_extra_info?.name || item.type || 'Issue';
-    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
+    const assignee = formatUserName(item.assigned_to_extra_info) || 'Unassigned';
     
     output += `   🎯 Type: ${type_name} | Priority: ${priority}\n`;
     output += `   👤 Assigned: ${assignee}\n`;
   } else if (type === 'user_stories') {
     const points = item.total_points ?? 0;
-    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
+    const assignee = formatUserName(item.assigned_to_extra_info) || 'Unassigned';
     
     output += `   ⭐ Points: ${points} | 👤 Assigned: ${assignee}\n`;
   } else if (type === 'tasks') {
-    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
+    const assignee = formatUserName(item.assigned_to_extra_info) || 'Unassigned';
     const userStory = item.user_story_extra_info?.subject || 'No linked user story';
     
     output += `   👤 Assigned: ${assignee}\n`;

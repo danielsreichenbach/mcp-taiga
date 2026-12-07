@@ -12,6 +12,7 @@ import {
   formatIssueList,
   formatDateTime,
   getSafeValue,
+  formatUserName,
   formatTags,
   createErrorResponse,
   createSuccessResponse
@@ -77,7 +78,7 @@ Issue Details:
 - Subject: ${updatedIssue.subject}
 - Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}
 - New Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
-- Assigned to: ${getSafeValue(updatedIssue.assigned_to_extra_info?.full_name, STATUS_LABELS.UNASSIGNED)}
+- Assigned to: ${getSafeValue(formatUserName(updatedIssue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}
 - Sprint: ${getSafeValue(updatedIssue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}`;
 
       return createSuccessResponse(successMessage);
@@ -110,7 +111,7 @@ export const getIssueTool = {
 - Type: ${getSafeValue(issue.type_extra_info?.name)}
 
 🎯 Assignment:
-- Assigned to: ${getSafeValue(issue.assigned_to_extra_info?.full_name, STATUS_LABELS.UNASSIGNED)}
+- Assigned to: ${getSafeValue(formatUserName(issue.assigned_to_extra_info), STATUS_LABELS.UNASSIGNED)}
 - Sprint: ${getSafeValue(issue.milestone_extra_info?.name, STATUS_LABELS.NO_SPRINT)}
 
 📅 Timeline:
@@ -355,7 +356,7 @@ export const assignIssueTool = {
 
 Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
 Assigned to: ${assignedToId ? 
-  (updatedIssue.assigned_to_extra_info?.full_name || updatedIssue.assigned_to_extra_info?.username || 'Unknown user') : 
+  (formatUserName(updatedIssue.assigned_to_extra_info) || 'Unknown user') : 
   'Unassigned'
 }
 Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}
@@ -435,7 +436,7 @@ export const editIssueTool = {
 
 Issue: #${updatedIssue.ref} - ${updatedIssue.subject}
 Status: ${getSafeValue(updatedIssue.status_extra_info?.name)}
-Assigned to: ${updatedIssue.assigned_to ? (updatedIssue.assigned_to_extra_info?.full_name || updatedIssue.assigned_to_extra_info?.username || 'Unknown user') : 'Unassigned'}
+Assigned to: ${updatedIssue.assigned_to ? (formatUserName(updatedIssue.assigned_to_extra_info) || 'Unknown user') : 'Unassigned'}
 Tags: ${formatTags(updatedIssue.tags) || 'None'}`;
 
       return createSuccessResponse(updateDetails);

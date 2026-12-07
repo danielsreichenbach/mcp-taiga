@@ -9,6 +9,7 @@ import {
   resolveProjectId,
   findIdByName,
   getSafeValue,
+  formatUserName,
   createErrorResponse,
   createSuccessResponse
 } from '../utils.js';
@@ -127,7 +128,8 @@ export const getTaskTool = {
       const task = await taigaService.getTask(taskId);
 
       const assignedNames = task.assigned_users_extra_info
-        ?.map(u => u.full_name || u.username)
+        ?.map(u => formatUserName(u))
+        .filter(Boolean)
         .join(', ') || 'Unassigned';
 
       const taskDetails = `Task Details:

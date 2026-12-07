@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { createSuccessResponse, createErrorResponse, formatTags } from '../utils.js';
+import { createSuccessResponse, createErrorResponse, formatTags, formatUserName } from '../utils.js';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants.js';
 
 const taigaService = new TaigaService();
@@ -135,7 +135,7 @@ export const getEpicTool = {
       const modifiedDate = new Date(epic.modified_date).toLocaleString();
       const storyCount = epic.user_stories_counts?.total || 0;
       const statusInfo = epic.status_extra_info?.name || 'Not set';
-      const ownerInfo = epic.owner_extra_info?.full_name || 'Unassigned';
+      const ownerInfo = formatUserName(epic.owner_extra_info) || 'Unassigned';
       
       return createSuccessResponse(
         `🏛️ **Epic details**\n\n` +

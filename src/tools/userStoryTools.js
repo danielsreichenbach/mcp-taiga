@@ -11,6 +11,7 @@ import {
   formatUserStoryList,
   formatDateTime,
   getSafeValue,
+  formatUserName,
   formatTags,
   createErrorResponse,
   createSuccessResponse
@@ -63,7 +64,7 @@ export const getUserStoryTool = {
 - Epic: ${getSafeValue(userStory.epic_extra_info?.subject, 'No Epic')}
 
 🎯 Assignment:
-- Assigned to: ${getSafeValue(userStory.assigned_to_extra_info?.full_name, 'Unassigned')}
+- Assigned to: ${getSafeValue(formatUserName(userStory.assigned_to_extra_info), 'Unassigned')}
 - Sprint: ${getSafeValue(userStory.milestone_extra_info?.name, 'No Sprint')}
 
 📊 Metrics:
@@ -195,7 +196,7 @@ User Story Details:
 - Subject: ${updatedStory.subject}
 - Project: ${getSafeValue(updatedStory.project_extra_info?.name)}
 - New Status: ${getSafeValue(updatedStory.status_extra_info?.name)}
-- Assigned to: ${getSafeValue(updatedStory.assigned_to_extra_info?.full_name, 'Unassigned')}
+- Assigned to: ${getSafeValue(formatUserName(updatedStory.assigned_to_extra_info), 'Unassigned')}
 - Sprint: ${getSafeValue(updatedStory.milestone_extra_info?.name, 'No Sprint')}`;
 
       return createSuccessResponse(successMessage);

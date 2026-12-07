@@ -6,6 +6,7 @@
  *   filter value instead of the operator
  * - square-bracket array values (tags:in:[a,b]) were not supported
  * - NOT was silently ignored
+ * - quoted values were cut at the first space ("a b" -> "a)
  */
 
 import { QueryParser } from '../src/query/QueryParser.js';
@@ -212,6 +213,56 @@ function parse(query, type = 'ISSUE') {
   assert(
     'executor: status raw value fallback',
     filtered.length === 1 && filtered[0].status === 'new',
+    JSON.stringify(filtered)
+  );
+}
+
+// 16. Quoted value with spaces stays intact (was cut at the first space)
+{
+  const q = parse('subject:contains:"Example Product 9"');
+  const f = q.filters[0];
+  assert(
+    'contains: quoted value with spaces',
+    f && f.operator === 'contains' && f.value === 'Example Product 9',
+    JSON.stringify(f)
+  );
+}
+
+// 17. Single-quoted value with spaces
+{
+  const q = parse("subject:contains:'Example database migration'");
+  const f = q.filters[0];
+  assert(
+    'contains: single-quoted value with spaces',
+    f && f.value === 'Example database migration',
+    JSON.stringify(f)
+  );
+}
+
+// 18. Bracket array with spaces inside elements
+{
+  const q = parse('tags:in:["region a","region b"]');
+  const f = q.filters[0];
+  assert(
+    'in: bracket array with spaces',
+    f && Array.isArray(f.value) &&
+      f.value.length === 2 && f.value[0] === 'region a' && f.value[1] === 'region b',
+    JSON.stringify(f)
+  );
+}
+
+// 19. Executor: multi-word contains matches the full phrase
+{
+  const executor = new QueryExecutor({});
+  const data = [
+    { subject: 'Upgrade to Example Product 9' },
+    { subject: 'Upgrade to Example Product 8' },
+  ];
+  const q = parse('subject:contains:"Example Product 9"');
+  const filtered = executor.applyFilters(data, q.filters, q.logic);
+  assert(
+    'executor: multi-word contains',
+    filtered.length === 1 && filtered[0].subject === 'Upgrade to Example Product 9',
     JSON.stringify(filtered)
   );
 }

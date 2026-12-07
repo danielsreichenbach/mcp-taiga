@@ -60,7 +60,10 @@ export class QueryParser {
     // A named operator (contains, starts, ends, in, ...) is only captured when
     // followed by ":", so values like "in-progress" are not mistaken for the
     // "in" operator.
-    const regex = /([A-Za-z_][A-Za-z0-9_]*):([><=!~]*)(?:(contains|starts|ends|not_in|in|exists|null|empty):)?([^:\s()]+|\([^)]+\)|"[^"]*"|\[[^\]]*\])|(\bAND\b|\bOR\b|\bNOT\b|\bORDER\s+BY\b|\bLIMIT\b|\bGROUP\s+BY\b)|([()])|(\S+)/gi;
+    // Value alternatives are anchored by their first character and MUST be
+    // tried before the generic [^:\s()]+ class, which would otherwise cut
+    // quoted/bracketed values at the first space ("a b" -> "a).
+    const regex = /([A-Za-z_][A-Za-z0-9_]*):([><=!~]*)(?:(contains|starts|ends|not_in|in|exists|null|empty):)?("[^"]*"|'[^']*'|\[[^\]]*\]|\([^)]+\)|[^:\s()]+)|(\bAND\b|\bOR\b|\bNOT\b|\bORDER\s+BY\b|\bLIMIT\b|\bGROUP\s+BY\b)|([()])|(\S+)/gi;
     
     let match;
     while ((match = regex.exec(queryString)) !== null) {

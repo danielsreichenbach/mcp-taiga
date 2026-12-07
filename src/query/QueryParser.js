@@ -15,6 +15,7 @@ export class QueryParser {
   constructor() {
     this.tokens = [];
     this.position = 0;
+    this.negateNext = false;
   }
 
   /**
@@ -30,6 +31,7 @@ export class QueryParser {
 
     this.tokens = this.tokenize(queryString);
     this.position = 0;
+    this.negateNext = false;
     this.dataType = type;
 
     const query = {
@@ -54,21 +56,25 @@ export class QueryParser {
    */
   tokenize(queryString) {
     const tokens = [];
-    const regex = /([A-Za-z_][A-Za-z0-9_]*):([><=!~]*)([^:\s()]+|\([^)]+\)|"[^"]*")|(\bAND\b|\bOR\b|\bNOT\b|\bORDER\s+BY\b|\bLIMIT\b|\bGROUP\s+BY\b)|([()])|(\S+)/gi;
+    // Field query: field[symbolic operator][named_operator:]:value
+    // A named operator (contains, starts, ends, in, ...) is only captured when
+    // followed by ":", so values like "in-progress" are not mistaken for the
+    // "in" operator.
+    const regex = /([A-Za-z_][A-Za-z0-9_]*):([><=!~]*)(?:(contains|starts|ends|not_in|in|exists|null|empty):)?([^:\s()]+|\([^)]+\)|"[^"]*"|\[[^\]]*\])|(\bAND\b|\bOR\b|\bNOT\b|\bORDER\s+BY\b|\bLIMIT\b|\bGROUP\s+BY\b)|([()])|(\S+)/gi;
     
     let match;
     while ((match = regex.exec(queryString)) !== null) {
-      if (match[1] && match[3]) {
+      if (match[1] && match[4]) {
         // Field query: field:operator:value
         tokens.push({
           type: 'FIELD_QUERY',
           field: match[1].toLowerCase(),
-          operator: match[2] || '=',
-          value: this.parseValue(match[3])
+          operator: match[2] || match[3] || '=',
+          value: this.parseValue(match[4])
         });
-      } else if (match[4]) {
+      } else if (match[5]) {
         // Logic operator or keyword
-        const keyword = match[4].toUpperCase().replace(/\s+/g, '_');
+        const keyword = match[5].toUpperCase().replace(/\s+/g, '_');
         if (keyword === 'ORDER_BY') {
           tokens.push({ type: 'ORDER_BY' });
         } else if (keyword === 'GROUP_BY') {
@@ -78,12 +84,12 @@ export class QueryParser {
         } else {
           tokens.push({ type: 'LOGIC', operator: keyword });
         }
-      } else if (match[5]) {
-        // Parentheses
-        tokens.push({ type: 'PAREN', value: match[5] });
       } else if (match[6]) {
+        // Parentheses
+        tokens.push({ type: 'PAREN', value: match[6] });
+      } else if (match[7]) {
         // Other tokens
-        tokens.push({ type: 'VALUE', value: match[6] });
+        tokens.push({ type: 'VALUE', value: match[7] });
       }
     }
 
@@ -104,6 +110,12 @@ export class QueryParser {
     if (valueString.startsWith('(') && valueString.endsWith(')')) {
       const arrayContent = valueString.slice(1, -1);
       return arrayContent.split(',').map(item => item.trim());
+    }
+
+    // Handle arrays in square brackets [item1,item2,item3]
+    if (valueString.startsWith('[') && valueString.endsWith(']')) {
+      const arrayContent = valueString.slice(1, -1);
+      return arrayContent.split(',').map(item => this.parseValue(item.trim()));
     }
 
     // Handle range queries 3..8
@@ -213,8 +225,10 @@ export class QueryParser {
       field,
       operator: normalizedOperator,
       value,
-      originalOperator: operator
+      originalOperator: operator,
+      negated: this.negateNext
     });
+    this.negateNext = false;
 
     this.position++;
   }
@@ -250,6 +264,9 @@ export class QueryParser {
   parseLogicOperator(query, token) {
     if (token.operator === 'AND' || token.operator === 'OR') {
       query.logic = token.operator;
+    } else if (token.operator === 'NOT') {
+      // Negate the next field query
+      this.negateNext = true;
     }
     this.position++;
   }

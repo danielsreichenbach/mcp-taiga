@@ -94,11 +94,19 @@ export class QueryExecutor {
   applyFilters(data, filters, logic = 'AND') {
     return data.filter(item => {
       if (logic === 'OR') {
-        return filters.some(filter => this.evaluateFilter(item, filter));
+        return filters.some(filter => this.matchFilter(item, filter));
       } else {
-        return filters.every(filter => this.evaluateFilter(item, filter));
+        return filters.every(filter => this.matchFilter(item, filter));
       }
     });
+  }
+
+  /**
+   * Match a single filter, honoring the negated flag
+   */
+  matchFilter(item, filter) {
+    const result = this.evaluateFilter(item, filter);
+    return filter.negated ? !result : result;
   }
 
   /**
@@ -162,6 +170,10 @@ export class QueryExecutor {
 
   /**
    * Get field value
+   *
+   * Enum fields are matched by display name, but Taiga list payloads only
+   * carry the numeric id in the raw field. Fall back to the *_extra_info
+   * name when present so queries like "status:Done" work.
    */
   getFieldValue(item, field) {
     // Handle nested field access
@@ -173,6 +185,22 @@ export class QueryExecutor {
         value = value[path];
       } else {
         return undefined;
+      }
+    }
+    
+    // Map enum fields to their display name when available
+    const nameFieldMap = {
+      status: 'status_extra_info',
+      priority: 'priority_extra_info',
+      type: 'type_extra_info',
+      severity: 'severity_extra_info',
+      milestone: 'milestone_extra_info',
+    };
+    
+    if (fieldPath.length === 1 && nameFieldMap[field]) {
+      const extraInfo = item[nameFieldMap[field]];
+      if (extraInfo && extraInfo.name) {
+        return extraInfo.name;
       }
     }
     

@@ -9,8 +9,7 @@ import {
   resolveProjectId,
   createErrorResponse,
   createSuccessResponse,
-  formatDateTime,
-  getSafeValue
+  formatDateTime
 } from '../utils.js';
 
 import { QueryParser } from '../query/QueryParser.js';
@@ -182,29 +181,29 @@ function formatAdvancedSearchResults(results, type, query, executionTime) {
  * Format a single search result item
  */
 function formatSearchItem(item, type, index) {
-  const ref = getSafeValue(item, 'ref', index);
-  const subject = getSafeValue(item, 'subject', 'Untitled');
-  const status = getSafeValue(item, 'status_extra_info.name', item.status || 'Unknown');
+  const ref = item.ref ?? index;
+  const subject = item.subject || 'Untitled';
+  const status = item.status_extra_info?.name || item.status || 'Unknown';
   const created = formatDateTime(item.created_date);
   
   let output = `**${index}. #${ref}: ${subject}**\n`;
   output += `   📊 Status: ${status}\n`;
   
   if (type === 'issues') {
-    const priority = getSafeValue(item, 'priority_extra_info.name', item.priority || 'Normal');
-    const type_name = getSafeValue(item, 'type_extra_info.name', item.type || 'Issue');
-    const assignee = getSafeValue(item, 'assigned_to_extra_info.full_name', 'Unassigned');
+    const priority = item.priority_extra_info?.name || item.priority || 'Normal';
+    const type_name = item.type_extra_info?.name || item.type || 'Issue';
+    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
     
     output += `   🎯 Type: ${type_name} | Priority: ${priority}\n`;
     output += `   👤 Assigned: ${assignee}\n`;
   } else if (type === 'user_stories') {
-    const points = getSafeValue(item, 'total_points', 0);
-    const assignee = getSafeValue(item, 'assigned_to_extra_info.full_name', 'Unassigned');
+    const points = item.total_points ?? 0;
+    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
     
     output += `   ⭐ Points: ${points} | 👤 Assigned: ${assignee}\n`;
   } else if (type === 'tasks') {
-    const assignee = getSafeValue(item, 'assigned_to_extra_info.full_name', 'Unassigned');
-    const userStory = getSafeValue(item, 'user_story_extra_info.subject', 'No linked user story');
+    const assignee = item.assigned_to_extra_info?.full_name || 'Unassigned';
+    const userStory = item.user_story_extra_info?.subject || 'No linked user story';
     
     output += `   👤 Assigned: ${assignee}\n`;
     output += `   📋 User story: ${userStory}\n`;

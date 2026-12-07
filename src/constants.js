@@ -2,9 +2,14 @@
  * Constants and configuration for Taiga MCP Server
  */
 
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const pkg = require('../package.json');
+
 export const SERVER_INFO = {
   name: 'Taiga MCP',
-  version: '1.2.2',
+  version: pkg.version,
 };
 
 export const RESOURCE_URIS = {

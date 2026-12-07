@@ -73,7 +73,21 @@ HTTP transport, the OIDC integration, and 30 new tools. See
 
 ## Installation
 
-### Option 1: Run from source (git)
+### Option 1: npm (recommended)
+
+```bash
+# Run directly (stdio)
+npx @danielsreichenbach/mcp-taiga
+
+# Or install globally; the command is then "mcp-taiga"
+npm install -g @danielsreichenbach/mcp-taiga
+```
+
+Provide credentials through environment variables (see Configuration below).
+The global install also works in client configs that expect a command: use
+`mcp-taiga` instead of `node /absolute/path/src/index.js`.
+
+### Option 2: Run from source (git)
 
 ```bash
 git clone https://github.com/danielsreichenbach/mcp-taiga.git
@@ -84,7 +98,7 @@ cp .env.example .env
 
 Edit `.env`. Then point your MCP client at `node /absolute/path/src/index.js`.
 
-### Option 2: Docker
+### Option 3: Docker
 
 ```bash
 # Build the image
@@ -113,7 +127,7 @@ docker compose --profile dev up            # development service
 Set `MCP_PUBLIC_URL`, `TAIGA_OIDC_ISSUER`, and either `TAIGA_MCP_AUDIENCE` or
 `TAIGA_MCP_ALLOWED_CLIENT_IDS` in `.env` for HTTP mode.
 
-### Option 3: systemd user service (recommended for local OIDC)
+### Option 4: systemd user service (recommended for local OIDC)
 
 Run the server as a systemd user service. The service starts at login,
 restarts after a crash, and serves Streamable HTTP on the loopback interface.

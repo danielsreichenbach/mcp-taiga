@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-08
+
+First release of this fork as an npm package
+(`@danielsreichenbach/mcp-taiga`), based on upstream `taiga-mcp-server`
+1.9.20. The version resets to 1.0.0 for the new package identity; the
+1.9.x history below describes the upstream lineage.
+
 ### Added
 
 - **Streamable HTTP transport with MCP OAuth** (`MCP_TRANSPORT=http`)

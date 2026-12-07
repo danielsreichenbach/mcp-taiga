@@ -1,6 +1,6 @@
 {
-  "name": "mcp-taiga",
-  "version": "1.9.20",
+  "name": "@danielsreichenbach/mcp-taiga",
+  "version": "1.0.0",
   "main": "src/index.js",
   "type": "module",
   "bin": {
@@ -29,13 +29,29 @@
     "ai-assisted",
     "claude-code"
   ],
-  "author": "greddy7574@gmail.com",
+  "author": {
+    "name": "Daniel S. Reichenbach",
+    "email": "danielsreichenbach@tuta.com"
+  },
   "license": "ISC",
   "description": "Full-featured MCP server for Taiga project management with advanced sprint and issue tracking. Based on mcpTAIGA by adriapedralbes, enhanced with substantial modifications. Developed collaboratively with Claude Code (AI-assisted development).",
   "homepage": "https://github.com/danielsreichenbach/mcp-taiga",
   "repository": {
     "type": "git",
     "url": "https://github.com/danielsreichenbach/mcp-taiga"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "src",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "contributors": [
     {

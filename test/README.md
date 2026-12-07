@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -69,6 +69,15 @@ Regression tests for the advanced query engine (`src/query/`).
 
 Regression tests for the assignee name rendering in tool output
 (`formatUserName` in `src/utils.js`).
+
+### `loggerTest.js` — leveled logging
+
+Tests `src/logger.js`:
+
+- `LOG_LEVEL` filtering (`error`, `warn`, `info`, `debug`, `silent`)
+- Fallback for invalid levels
+- Error detail rendering
+- Output format and the stderr-only contract
 
 ### `paginationTest.js` — pagination tests
 

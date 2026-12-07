@@ -3,6 +3,10 @@
  * Separated to avoid circular dependencies
  */
 
+import { createLogger } from './logger.js';
+
+const logger = createLogger('pagination');
+
 /**
  * Fetch all paginated results from Taiga API
  * Taiga returns a plain JSON array and signals pagination through the
@@ -53,13 +57,13 @@ export async function fetchAllPaginated(fetchFunction, initialParams = {}, maxPa
       }
     } catch (error) {
       // If pagination fails, return what we have so far
-      console.warn(`Pagination stopped at page ${currentPage}: ${error.message}`);
+      logger.warn(`Pagination stopped at page ${currentPage}: ${error.message}`);
       break;
     }
   }
 
   if (currentPage > maxPages) {
-    console.warn(`Reached maximum page limit (${maxPages}). Results may be incomplete.`);
+    logger.warn(`Reached maximum page limit (${maxPages}). Results may be incomplete.`);
   }
 
   return allItems;

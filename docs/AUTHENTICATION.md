@@ -184,6 +184,7 @@ variables. See [HTTP environment variables](#http-environment-variables).
 | `TAIGA_OIDC_SCOPE` | No | `openid email` | Scopes for the password grant. Keep `email`. |
 | `TAIGA_OIDC_USERNAME` | No | `TAIGA_USERNAME` | Keycloak username when it differs from the Taiga username. |
 | `TAIGA_OIDC_PASSWORD` | No | `TAIGA_PASSWORD` | Keycloak password when it differs from the Taiga password. |
+| `LOG_LEVEL` | No | `info` | Log threshold: `error`, `warn`, `info`, `debug`, or `silent`. All logs go to stderr. |
 
 The server finds the token endpoint from
 `{TAIGA_OIDC_ISSUER}/.well-known/openid-configuration`. If discovery fails, it

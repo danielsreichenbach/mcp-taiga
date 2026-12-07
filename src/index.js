@@ -20,9 +20,12 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import dotenv from 'dotenv';
 import { createMcpServer } from './server.js';
-import { getAuthToken, isAuthConfigured } from './taigaAuth.js';
+import { getAuthToken, isAuthConfigured, describeAuthMode } from './taigaAuth.js';
+import { createLogger } from './logger.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+const logger = createLogger('server');
 
 // Get the directory of this file
 const __filename = fileURLToPath(import.meta.url);
@@ -40,7 +43,7 @@ if (transportMode === 'http') {
   try {
     ({ server: httpServer } = await startHttpServer());
   } catch (error) {
-    console.error(`Failed to start HTTP server: ${error.message}`);
+    logger.error(`Failed to start HTTP server: ${error.message}`);
     process.exit(1);
   }
 
@@ -51,6 +54,7 @@ if (transportMode === 'http') {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 } else if (transportMode === 'stdio') {
+  logger.info(`Taiga MCP server starting (stdio, auth: ${describeAuthMode()})`);
   const server = createMcpServer();
 
   // Pre-authenticate if credentials are available (optional initialization)
@@ -65,6 +69,6 @@ if (transportMode === 'http') {
   const transport = new StdioServerTransport();
   await server.connect(transport);
 } else {
-  console.error(`Unsupported MCP_TRANSPORT "${transportMode}". Use stdio or http.`);
+  logger.error(`Unsupported MCP_TRANSPORT "${transportMode}". Use stdio or http.`);
   process.exit(1);
 }

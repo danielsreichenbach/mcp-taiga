@@ -1,8 +1,11 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import { getAuthInfo } from './auth/context.js';
+import { createLogger } from './logger.js';
 
 dotenv.config();
+
+const logger = createLogger('auth');
 
 // Taiga API configuration
 function getTaigaApiUrl() {
@@ -566,11 +569,42 @@ export function getActiveMode() {
 export async function createAuthenticatedClient() {
   const token = await getAuthToken();
 
-  return axios.create({
+  const client = axios.create({
     baseURL: getTaigaApiUrl(),
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json'
     }
   });
+
+  // Debug-level request tracing. Method, path, status, and duration only:
+  // headers and bodies can contain tokens and user content.
+  client.interceptors.request.use((config) => {
+    config._taigaStartedAt = Date.now();
+    logger.debug(`-> ${String(config.method).toUpperCase()} ${config.url}`);
+    return config;
+  });
+
+  client.interceptors.response.use(
+    (response) => {
+      const config = response.config;
+      const elapsed = Date.now() - (config._taigaStartedAt || Date.now());
+      logger.debug(
+        `<- ${response.status} ${String(config.method).toUpperCase()} ${config.url} ${elapsed}ms`
+      );
+      return response;
+    },
+    (error) => {
+      const config = error.config || {};
+      const elapsed = Date.now() - (config._taigaStartedAt || Date.now());
+      const status = error.response?.status || 'ERR';
+      logger.debug(
+        `<- ${status} ${String(config.method || '').toUpperCase()} ${config.url || ''} ${elapsed}ms`
+          .replace(/\s+/g, ' ')
+      );
+      return Promise.reject(error);
+    }
+  );
+
+  return client;
 }

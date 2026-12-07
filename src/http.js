@@ -8,6 +8,9 @@ import {
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
 import { createMcpServer } from './server.js';
 import { createTokenVerifier, fetchOidcMetadata } from './auth/oidc.js';
+import { createLogger } from './logger.js';
+
+const logger = createLogger('http');
 
 function splitList(value) {
   return (value || '')
@@ -96,6 +99,15 @@ export async function startHttpServer() {
 
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    const startedAt = Date.now();
+    // Keep the full path, but drop the query string.
+    const path = (req.originalUrl || req.path).split('?')[0];
+    res.on('finish', () => {
+      logger.debug(`${req.method} ${path} ${res.statusCode} ${Date.now() - startedAt}ms`);
+    });
+    next();
+  });
   app.use(originGuard(allowedOrigins));
 
   if (allowedOrigins.length > 0) {
@@ -160,7 +172,7 @@ export async function startHttpServer() {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
     } catch (error) {
-      console.error('MCP HTTP request failed:', error.message);
+      logger.error('MCP HTTP request failed:', error.message);
       if (!res.headersSent) {
         res.status(500).json({
           jsonrpc: '2.0',
@@ -206,9 +218,9 @@ export async function startHttpServer() {
   });
 
   const actualPort = server.address().port;
-  console.error(`Taiga MCP HTTP server listening on http://${host}:${actualPort}/mcp`);
-  console.error(`OIDC issuer: ${metadata.issuer}`);
-  console.error(`Audience: ${audience}`);
+  logger.info(`Taiga MCP HTTP server listening on http://${host}:${actualPort}/mcp`);
+  logger.info(`OIDC issuer: ${metadata.issuer}`);
+  logger.info(`Audience: ${audience}`);
 
   return { server, publicUrl, issuer: metadata.issuer };
 }

@@ -1,10 +1,10 @@
 {
-  "name": "taiga-mcp-server",
+  "name": "mcp-taiga",
   "version": "1.9.20",
   "main": "src/index.js",
   "type": "module",
   "bin": {
-    "taiga-mcp": "src/index.js"
+    "mcp-taiga": "src/index.js"
   },
   "scripts": {
     "start": "node src/index.js",
@@ -32,10 +32,10 @@
   "author": "greddy7574@gmail.com",
   "license": "ISC",
   "description": "Full-featured MCP server for Taiga project management with advanced sprint and issue tracking. Based on mcpTAIGA by adriapedralbes, enhanced with substantial modifications. Developed collaboratively with Claude Code (AI-assisted development).",
-  "homepage": "https://github.com/greddy7574/taigaMcpServer",
+  "homepage": "https://github.com/danielsreichenbach/mcp-taiga",
   "repository": {
     "type": "git",
-    "url": "https://github.com/greddy7574/taigaMcpServer"
+    "url": "https://github.com/danielsreichenbach/mcp-taiga"
   },
   "contributors": [
     {

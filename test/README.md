@@ -1,178 +1,130 @@
-# 🧪 Test Suite Documentation
+# Test Suite
 
-This directory contains comprehensive tests for the Taiga MCP Server.
+This directory contains the test suites for Taiga MCP Server.
 
-## 📋 Test Scripts Overview
+## Commands
 
-### Quick Commands
-```bash
-npm test              # Run unit + quick tests (recommended for development)
-npm run test:unit     # Run unit tests only
-npm run test:quick    # Run quick functionality tests only
-```
+| Command | Runs | Network needed |
+|---------|------|----------------|
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` | No |
+| `npm run test:unit` | `unitTest.js` | No |
+| `npm run test:quick` | `quickTest.js` | No |
+| `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
+| `npm run test:basic` | `mcpTest.js` | No |
+| `npm run test:pagination` | `paginationTest.js` | No |
+| `npm run test:integration` | `integration.js` | Yes (Taiga credentials) |
+| `npm run test:full` | `mcpTest.js` + `integration.js` (via `runTests.js`) | Yes |
 
-### Advanced Testing
-```bash
-npm run test:basic       # Full MCP protocol tests (requires server startup)
-npm run test:integration # Real Taiga API tests (requires credentials)
-npm run test:full       # Run all test suites
-```
+Run `npm test` before you commit. It covers the core logic, the tool
+registry, the HTTP transport with OAuth, and the query parser.
 
-## 📁 Test Files
+## Main test suites
 
-### 🔧 `unitTest.js` - Unit Tests
-- Tests individual components in isolation
-- Validates constants, utilities, and service instantiation
-- **Fast execution** (~100ms)
-- **No external dependencies**
-- ✅ 11 test cases, 100% pass rate
+### `unitTest.js` — unit tests
 
-**What it tests:**
-- Constants definitions and structure
-- Utility function behavior
+Tests individual components without the MCP transport.
+
+- Constants and their structure
+- Utility functions (`utils.js`)
 - Response formatting
 - Environment variable handling
-- TaigaService class instantiation
+- `TaigaService` instantiation
 
-### ⚡ `quickTest.js` - Quick Integration Tests
-- Tests MCP server creation and tool registration
-- Validates core functionality without network calls
-- **Fast execution** (~200ms)
-- **No network dependencies**
-- ✅ 4 test cases, 100% pass rate
+No network. No credentials. Runs in about 100 ms.
 
-**What it tests:**
+### `quickTest.js` — quick functionality tests
+
+Tests server creation and tool registration without child processes.
+
 - MCP server creation
-- Tool registration process
+- Tool registration (76 tools)
 - Environment variable detection
-- Basic server configuration
 
-### 🔌 `mcpTest.js` - MCP Protocol Tests
-- Tests full MCP client-server communication
-- Validates protocol compliance
-- **Slow execution** (~5-10s)
-- **Complex setup** - requires child process
-- ⚠️  May have connectivity issues in some environments
+No network. No credentials.
 
-**What it tests:**
-- MCP transport connectivity
+### `httpAuthTest.js` — HTTP and OAuth tests
+
+Tests the Streamable HTTP transport and the OAuth resource-server behaviour.
+It starts a local mock Keycloak issuer and a local mock Taiga API. No external
+network is used.
+
+- HTTP server startup and the `/healthz` endpoint
+- Protected resource metadata
+- Token validation (JWKS, audience, scopes)
+- Per-user Taiga token exchange
+
+Run this suite when you change `src/http.js`, `src/auth/`, or
+`src/taigaAuth.js`.
+
+### `queryParserFixTest.js` — query parser regressions
+
+Regression tests for the advanced query engine (`src/query/`).
+
+- Named operators (`contains`, `starts`, `ends`, `in`, `not_in`)
+- Square-bracket array values (`tags:in:[a,b]`)
+- `NOT` handling
+- Result rendering
+
+### `assigneeRenderFixTest.js` — assignee rendering regressions
+
+Regression tests for the assignee name rendering in tool output
+(`formatUserName` in `src/utils.js`).
+
+### `paginationTest.js` — pagination tests
+
+Tests `fetchAllPaginated()` and the list operations that use it. Taiga uses
+header-based pagination (`X-Taiga-Next`).
+
+### `mcpTest.js` — MCP protocol tests
+
+Tests full MCP client-server communication with a child process.
+
+- Transport connectivity
 - Tool listing and invocation
 - Resource reading
 - Error handling
-- Parameter validation
 
-### 🌐 `integration.js` - Taiga API Integration Tests
-- Tests real Taiga API connectivity
-- Validates end-to-end workflows
-- **Requires credentials** in `.env` file
-- **Network dependent**
+This suite is slower and can be flaky in restricted environments.
 
-**What it tests:**
-- Authentication with Taiga
-- Real project listing
-- API endpoint responses
-- Resource reading with live data
+### `integration.js` — Taiga API integration tests
 
-### 🏃 `runTests.js` - Test Runner
-- Orchestrates all test suites
-- Provides comprehensive reporting
-- Handles test isolation and cleanup
+Tests real Taiga API connectivity and end-to-end workflows. It needs
+credentials in `.env`. The suite skips tests when credentials are missing.
 
-## 🎯 Recommended Testing Strategy
+## Ad-hoc scripts
 
-### Development Workflow
-```bash
-# Quick validation during development
-npm test
+The directory also contains one-off verification scripts
+(`debug*.js`, `finalCommentFunctionTest.js`, `listCommentsFixTest.js`,
+`backwardCompatibilityTest.js`). They were used to verify specific fixes.
+They are not part of the npm test commands. Run them directly with
+`node test/<file>.js` when you need them.
 
-# Before committing changes
-npm run test:unit
-npm run test:quick
+## Environment setup
 
-# Full validation (when you have time)
-npm run test:full
-```
+The offline suites (`npm test`) need no setup.
 
-### CI/CD Pipeline
-```bash
-# Minimal CI tests (no credentials needed)
-npm run test:unit
-npm run test:quick
+For `integration.js`, create `.env` in the repository root:
 
-# Full CI tests (with Taiga credentials)
-npm run test:integration
-```
-
-## 📊 Test Coverage
-
-| Component | Unit Tests | Integration Tests |
-|-----------|------------|-------------------|
-| Constants | ✅ | ✅ |
-| Utilities | ✅ | ✅ |
-| TaigaService | ✅ | ✅ |
-| MCP Tools | ✅ | ✅ |
-| Authentication | ❌ | ✅ |
-| API Endpoints | ❌ | ✅ |
-
-## 🔧 Test Environment Setup
-
-### For Basic Tests (npm test)
-No setup required - works out of the box.
-
-### For Integration Tests
-Create `.env` file:
 ```env
-TAIGA_API_URL=https://api.taiga.io/api/v1
+TAIGA_API_URL=https://taiga.example.com/api/v1
 TAIGA_USERNAME=your_username
 TAIGA_PASSWORD=your_password
 ```
 
-### For MCP Protocol Tests
-Ensure Node.js child process spawning works:
-- Unix/Linux: Should work by default
-- Windows: May require additional configuration
+OIDC instances can use `TAIGA_AUTH_TOKEN` instead of a password. See
+`docs/AUTHENTICATION.md` for all modes.
 
-## 🚨 Troubleshooting
+## `runTests.js`
 
-### "Connection timeout" errors
-- This is common with MCP protocol tests
-- Use `npm run test:unit` for reliable testing
-- The issue is with test environment, not the actual MCP server
+`npm run test:full` runs `runTests.js`. It executes `mcpTest.js` and then
+`integration.js`, and prints a combined result. It does not include the
+offline suites. Use `npm test` for those.
 
-### "No credentials" warnings
-- Integration tests are skipped without credentials
-- This is expected and safe for CI environments
+## Troubleshooting
 
-### Import/export errors
-- Ensure all files use ES modules syntax
-- Check file paths in test imports
-
-## 📈 Test Results Interpretation
-
-### Unit Tests (11 tests)
-- **100% pass rate expected**
-- Tests core logic without external dependencies
-- Failures indicate code bugs
-
-### Quick Tests (4 tests) 
-- **100% pass rate expected**
-- Tests basic MCP functionality
-- Failures indicate configuration issues
-
-### MCP Protocol Tests (8 tests)
-- **May have connectivity issues**
-- Transport layer complexity in test environment
-- Partial failures are acceptable
-
-### Integration Tests (Variable)
-- **Depends on network and credentials**
-- Skipped without credentials (OK)
-- Failures may indicate API changes
-
-## 🏆 Success Metrics
-
-✅ **Green Build**: Unit + Quick tests pass  
-🟡 **Yellow Build**: Some MCP protocol test issues  
-❌ **Red Build**: Unit or Quick test failures  
-
-The test suite provides confidence in code quality while being practical for development workflows.
+- **"Connection timeout" in `mcpTest.js`**: the child-process transport can
+  fail in restricted environments. Use `npm test` for reliable results.
+- **"No credentials" warnings**: integration tests skip without `.env`.
+  This is expected in CI.
+- **Import errors**: all source files use ES modules. Imports must include
+  the `.js` extension.

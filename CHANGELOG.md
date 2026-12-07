@@ -5,6 +5,70 @@ All notable changes to Taiga MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Streamable HTTP transport with MCP OAuth** (`MCP_TRANSPORT=http`)
+  - OAuth 2.1 resource-server behaviour: protected resource metadata and
+    authorization server metadata endpoints
+  - Keycloak JWT validation against the issuer JWKS, with `aud` audience check
+    (`TAIGA_MCP_AUDIENCE`) or `azp` allowlist (`TAIGA_MCP_ALLOWED_CLIENT_IDS`)
+  - Optional required scopes (`TAIGA_MCP_REQUIRED_SCOPES`)
+  - Per-user Taiga token exchange with an in-memory token cache
+    (`TAIGA_MCP_TOKEN_CACHE_SECONDS`)
+  - `GET /healthz` health endpoint
+- **OIDC authentication for stdio**
+  - `oidc` mode: Keycloak password grant via Direct Access Grants
+  - `oidc-token` mode: ready-made Keycloak access token for MFA environments
+  - `token` mode: ready-made Taiga auth token with optional refresh token
+    (`TAIGA_AUTH_REFRESH_TOKEN`); the server renews the token automatically
+- **30 new tools** (76 tools across 15 categories)
+  - Projects: `listProjectMembers`, `createProject`, `editProject`,
+    `getProjectStats`
+  - Issues: `editIssue`, `deleteIssue`, `listIssueStatuses`,
+    `listIssueTypes`, `listIssuePriorities`, `listIssueSeverities`
+  - User stories: `updateUserStory`, `deleteUserStory`,
+    `listUserStoryStatuses`
+  - Tasks: `listTasks`, `getTask`, `editTask`, `deleteTask`,
+    `listTaskStatuses`
+  - Sprints: `editMilestone`, `deleteMilestone`
+  - Epics: `deleteEpic`
+  - Tags: `listProjectTags`, `createProjectTag`, `editProjectTag`,
+    `deleteProjectTag`
+  - Memberships: `createMembership`, `editMembership`, `deleteMembership`,
+    `listRoles`
+  - Users: `listUsers`
+- **Deployment**
+  - systemd user service guide (`mcp-taiga.service`) in
+    `docs/AUTHENTICATION.md`
+  - Agent skill for Taiga writing style: `.agents/skill/taiga/SKILL.md`
+  - mise toolchain configuration (`.mise.toml`)
+- **Tests**: offline HTTP and OAuth test with a mock Keycloak issuer
+  (`npm run test:http`), query parser regression tests
+
+### Changed
+
+- All user-facing tool output is now English. Chinese strings were removed.
+- Pagination follows Taiga header-based pagination (`X-Taiga-Next`).
+- `CLAUDE.md` was replaced by `AGENTS.md` (agents.md specification).
+- `AUTHENTICATION.md` moved to `docs/AUTHENTICATION.md`.
+- Documentation rewritten in Simplified Technical English; stale upstream
+  wiki pages in `docs/` replaced by a documentation hub.
+- Bumped `@modelcontextprotocol/sdk` to 1.30.0 and updated test assertions.
+
+### Fixed
+
+- Query parser: named operators (`contains`, `starts`, `ends`, `in`,
+  `not_in`) are parsed as operators, `NOT` is honored, bracket array values
+  (e.g. `tags:in:[a,b]`) are supported, and result rendering was corrected.
+- Issue resolution: bare numeric identifiers resolve as project references
+  first.
+- Comment lifecycle, wiki page resolution, tag handling, and task references
+  were corrected.
+- Static tokens: the server now uses the refresh token when a static auth
+  token has expired.
+
 ## [1.9.20] - 2026-01-19
 
 ### ✨ Added

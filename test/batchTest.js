@@ -41,7 +41,7 @@ async function runBatchTests() {
     
     const server = new Server(
       {
-        name: 'taiga-mcp-test',
+        name: 'mcp-taiga-test',
         version: '1.0.0',
       },
       {

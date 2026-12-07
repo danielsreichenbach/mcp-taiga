@@ -1,124 +1,88 @@
-# 🚀 Taiga MCP Server
+# Taiga MCP Server
 
-A powerful **Model Context Protocol (MCP)** server that enables natural language interaction with **Taiga project management** systems. Seamlessly manage your projects, sprints, user stories, tasks, and issues through conversational AI.
+An MCP server for Taiga project management. AI clients read and write Taiga
+data through 76 tools: projects, sprints, issues, user stories, tasks,
+comments, attachments, epics, wiki pages, tags, memberships, and users.
 
-> 🤖 **AI-Powered Development**: This project was developed collaboratively with **Claude Code** (claude.ai/code), showcasing the potential of AI-assisted software development.
+The server supports two transports:
 
-[![npm version](https://badge.fury.io/js/taiga-mcp-server.svg)](https://badge.fury.io/js/taiga-mcp-server)
+- **stdio**: the MCP client starts the server as a child process. Credentials
+  come from the environment.
+- **Streamable HTTP**: the server runs as a service and acts as an OAuth 2.1
+  resource server. Keycloak authenticates each client. The server then
+  exchanges each user's token for a Taiga token.
+
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
-[![GitHub](https://img.shields.io/badge/GitHub-taigaMcpServer-blue?logo=github)](https://github.com/greddy7574/taigaMcpServer)
+[![GitHub](https://img.shields.io/badge/GitHub-mcp--taiga-blue?logo=github)](https://github.com/danielsreichenbach/mcp-taiga)
 
-## ✨ Features
+This repository builds on the `taigaMcpServer` work by greddy7574. It adds the
+HTTP transport, the OIDC integration, and 30 new tools. See
+[Attribution and license](#attribution-and-license).
 
-### 🔐 Authentication and Deployment
-- **Local and OIDC**: Taiga password, Keycloak Direct Access Grants, or a static token for stdio
-- **Remote HTTP with MCP OAuth**: Streamable HTTP, per-user Keycloak JWTs, JWKS validation, and per-user Taiga token exchange
-- **Keycloak Audience Checks**: Reject tokens that were not issued for the MCP server
-- **Standards-Based Discovery**: Protected resource metadata and authorization server metadata
+## Features
 
-### 📊 Complete Project Management
-- **Projects**: List and view project details
-- **Sprints**: Create, list, and track sprint progress with detailed statistics
-- **User Stories**: Create and manage user stories within projects
-- **Tasks**: Create tasks linked to user stories
-- **Issues**: Full issue lifecycle management with sprint associations
+### Authentication and deployment
 
-### 🔗 Advanced Sprint-Issue Tracking
-- View issues by sprint with complete relationship mapping
-- Get detailed issue information including sprint assignments
-- Track sprint progress with completion statistics
-- Real-time status updates and progress monitoring
+- Local Taiga login with username and password.
+- OIDC login through Keycloak. Three stdio variants are supported: password
+  grant, static access token, and static Taiga token.
+- MCP OAuth for HTTP. The server validates Keycloak JWTs through JWKS and
+  exchanges each token for a Taiga token per user.
+- Audience and client-ID checks reject tokens that were issued for other
+  services.
+- Deployment options: install from a git checkout, Docker, and a systemd
+  user service.
 
-### 🚀 Batch Operations
-- **Batch Create Issues**: Create multiple issues in one operation (up to 20)
-- **Batch Create User Stories**: Bulk create user stories with story points
-- **Batch Create Tasks**: Mass create tasks for specific user stories
-- **Smart Error Handling**: Individual failures don't affect other items
-- **Detailed Reporting**: Success/failure status for each item
+### Project management
 
-### 🔍 Advanced Query Syntax
-- **SQL-like Query Language**: Use `field:operator:value` syntax for precise searches
-- **Logical Operators**: Combine conditions with AND, OR, NOT
-- **Text Matching**: Fuzzy search, wildcards, and substring matching
-- **Date Ranges**: Flexible time-based queries (today, last_week, >7d)
-- **Sorting & Limiting**: ORDER BY and LIMIT clauses for result control
+- **Projects**: list, create, edit, members, statistics.
+- **Sprints**: create, edit, delete, statistics, issues per sprint.
+- **Issues**: full lifecycle, status, assignment, sprint links, metadata
+  lists.
+- **User stories**: full lifecycle, status, points, sprint links.
+- **Tasks**: create, list, edit, delete, statuses.
+- **Epics**: create, update, link user stories.
+- **Wiki**: create, update, delete, watch pages.
+- **Tags, memberships, roles, users**: list and manage.
 
-### 💬 Team Collaboration System
-- **Comment Management**: Add, view, edit, and delete comments on any work item
-- **Discussion Threads**: Complete comment history with user information
-- **Team Communication**: Enhanced collaboration through structured discussions
-- **Real-time Updates**: Immediate comment synchronization across team
+### Collaboration and search
 
-### 📎 File Attachment Management
-- **Flexible File Upload**: Support both file path and Base64 upload methods
-- **Claude Client Integration**: Optimized for Claude Desktop file handling
-- **Multi-format Support**: Images, documents, PDFs, and all major file types
-- **Smart Path Resolution**: Automatic file path detection from common locations
-- **Download Management**: Efficient file download with path management
-- **Storage Organization**: Clean attachment management with descriptions
+- **Comments**: add, list, edit, delete on issues, stories, and tasks.
+- **Attachments**: upload by file path or Base64, list, download, delete.
+- **Batch operations**: create up to 20 issues, user stories, or tasks in one
+  call.
+- **Advanced query syntax**: `field:operator:value` conditions, AND/OR/NOT,
+  ORDER BY, and LIMIT.
+- **Full pagination**: all list operations fetch every page.
 
-### 🏛️ Epic Management (Enterprise)
-- **Large-scale Organization**: Create and manage Epic-level project components
-- **Hierarchical Structure**: Link User Stories to Epics for complete project visibility
-- **Progress Tracking**: Epic-level progress statistics and completion tracking
-- **Enterprise Planning**: Support for roadmap planning and feature releases
+## Requirements
 
-### 📖 Wiki Management (Knowledge Base)
-- **Documentation Hub**: Create and manage project Wiki pages for knowledge sharing
-- **Markdown Support**: Full Markdown editing with rich content formatting
-- **Flexible Identification**: Access pages by ID or user-friendly slug names
-- **Collaboration Features**: Watch/unwatch pages for change notifications
-- **Version Control**: Automatic versioning prevents edit conflicts
-- **Content Organization**: Centralized documentation management per project
+- Node.js 18 or newer. The MCP SDK requires Node.js 18.
+- A Taiga account with API access.
+- For OIDC: a Keycloak realm and the `taiga-contrib-openid-auth` plugin on the
+  Taiga backend.
 
-### 💬 Natural Language Interface
-- **"List all projects"**
-- **"Show me Sprint 5 progress statistics"**
-- **"Create a high-priority bug issue in project X"**
-- **"Which issues are assigned to Sprint 3?"**
-- **"Get details for issue #123"**
+## Installation
 
-## 🛠️ Installation & Setup
-
-### Prerequisites
-- **Node.js** (v18 or higher) - [Download here](https://nodejs.org)
-- **Taiga account** with API access
-
-### Option 1: NPX (Recommended)
-No installation required - runs latest version automatically:
+### Option 1: Run from source (git)
 
 ```bash
-# NPM Registry (official)
-npx taiga-mcp-server
-
-# GitHub Package Registry (alternative)
-npx @greddy7574/taiga-mcp-server
+git clone https://github.com/danielsreichenbach/mcp-taiga.git
+cd mcp-taiga
+npm ci
+cp .env.example .env
 ```
 
-### Option 2: Global Installation
-```bash
-# From NPM Registry
-npm install -g taiga-mcp-server
-taiga-mcp
+Edit `.env`. Then point your MCP client at `node /absolute/path/src/index.js`.
 
-# From GitHub Packages
-npm install -g @greddy7574/taiga-mcp-server
-```
+### Option 2: Docker
 
-### Option 3: Docker Deployment
 ```bash
 # Build the image
-docker build -t taiga-mcp-server .
+docker build -t mcp-taiga .
 
-# Run with environment file
-docker run --rm -i --env-file .env taiga-mcp-server
-
-# Or with environment variables
-docker run --rm -i \
-  -e TAIGA_API_URL=https://api.taiga.io/api/v1 \
-  -e TAIGA_USERNAME=your_username \
-  -e TAIGA_PASSWORD=your_password \
-  taiga-mcp-server
+# stdio mode
+docker run --rm -i --env-file .env mcp-taiga
 
 # Streamable HTTP with MCP OAuth
 docker run --rm -p 3000:3000 \
@@ -126,98 +90,77 @@ docker run --rm -p 3000:3000 \
   -e MCP_HTTP_HOST=0.0.0.0 \
   -e MCP_HTTP_PORT=3000 \
   --env-file .env \
-  taiga-mcp-server
-
-# Using docker-compose (stdio)
-docker-compose up --build
-
-# Using docker-compose (HTTP profile)
-docker-compose --profile http up --build
+  mcp-taiga
 ```
 
-## ⚙️ Configuration
+Docker Compose provides three services:
 
-### Claude Desktop Integration
-
-#### NPX Method (Recommended)
-Add to your Claude Desktop `config.json`:
-
-```json
-{
-  "mcpServers": {
-    "taiga-mcp": {
-      "command": "npx",
-      "args": ["taiga-mcp-server"],
-      "env": {
-        "TAIGA_API_URL": "https://api.taiga.io/api/v1",
-        "TAIGA_USERNAME": "your_username",
-        "TAIGA_PASSWORD": "your_password"
-      }
-    }
-  }
-}
+```bash
+docker compose up --build              # stdio service
+docker compose --profile http up --build   # HTTP service on port 3000
+docker compose --profile dev up            # development service
 ```
 
-#### Docker Method
-```json
-{
-  "mcpServers": {
-    "taiga-mcp": {
-      "command": "docker",
-      "args": [
-        "run", 
-        "--rm", 
-        "-i",
-        "-e", "TAIGA_API_URL=https://api.taiga.io/api/v1",
-        "-e", "TAIGA_USERNAME=your_username",
-        "-e", "TAIGA_PASSWORD=your_password",
-        "taiga-mcp-server:latest"
-      ]
-    }
-  }
-}
+Set `MCP_PUBLIC_URL`, `TAIGA_OIDC_ISSUER`, and either `TAIGA_MCP_AUDIENCE` or
+`TAIGA_MCP_ALLOWED_CLIENT_IDS` in `.env` for HTTP mode.
+
+### Option 3: systemd user service (recommended for local OIDC)
+
+Run the server as a systemd user service. The service starts at login,
+restarts after a crash, and serves Streamable HTTP on the loopback interface.
+Full OIDC authentication then works for every MCP client on the machine.
+
+Create the environment file `~/.config/mcp-taiga/mcp-taiga.env` (mode 600):
+
+```ini
+MCP_TRANSPORT=http
+MCP_HTTP_HOST=127.0.0.1
+MCP_HTTP_PORT=8766
+MCP_PUBLIC_URL=http://127.0.0.1:8766/mcp
+TAIGA_API_URL=https://taiga.example.com/api/v1
+TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm
+TAIGA_MCP_ALLOWED_CLIENT_IDS=taiga
 ```
 
-#### Docker Compose Method
-```json
-{
-  "mcpServers": {
-    "taiga-mcp": {
-      "command": "docker-compose",
-      "args": [
-        "-f", "/path/to/project/docker-compose.yml",
-        "run", "--rm", "taiga-mcp-server"
-      ],
-      "cwd": "/path/to/project"
-    }
-  }
-}
+Create the unit file `~/.config/systemd/user/mcp-taiga.service`:
+
+```ini
+[Unit]
+Description=Taiga MCP Server (streamable-http, MCP OAuth)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/mcp-taiga/mcp-taiga.env
+ExecStart=%h/.local/share/mise/installs/node/24/bin/node %h/Repos/github.com/danielsreichenbach/mcp-taiga/src/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
 ```
 
-### Custom Taiga Instance
-For self-hosted Taiga instances:
+Adapt `ExecStart` to your system. The first path is the Node.js binary. The
+second path is the repository checkout. This example uses the Node.js 24
+installation managed by mise.
 
-```json
-{
-  "env": {
-    "TAIGA_API_URL": "https://your-taiga-domain.com/api/v1",
-    "TAIGA_USERNAME": "your_username",
-    "TAIGA_PASSWORD": "your_password"
-  }
-}
+Start the service:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now mcp-taiga.service
+curl -s http://127.0.0.1:8766/healthz
 ```
 
-### Authentication
+The server listens at `http://127.0.0.1:8766/mcp`. Point your MCP client at
+this URL. docs/AUTHENTICATION.md contains the complete walkthrough, including the
+Keycloak setup and client configurations.
 
-The server supports two transports.
+## Configuration
 
-- **stdio** (default): the MCP client starts the server. Credentials come from the environment. The MCP specification says stdio servers use this method.
-- **Streamable HTTP**: the server runs as a remote service. It acts as an MCP OAuth 2.1 resource server. Keycloak authenticates the client, and the server exchanges each user's token for a Taiga token.
+### Authentication modes
 
-The modes below apply to stdio. For HTTP, use MCP OAuth and set
-`MCP_TRANSPORT=http`.
-
-Four stdio authentication modes are supported:
+Four authentication modes work with stdio:
 
 | Mode | Use when | Main variables |
 |------|----------|----------------|
@@ -226,273 +169,227 @@ Four stdio authentication modes are supported:
 | `oidc-token` | MFA is on, or Direct Access Grants are off | `TAIGA_OIDC_ACCESS_TOKEN` |
 | `token` | You already have a Taiga auth token | `TAIGA_AUTH_TOKEN` |
 
-`oidc` uses the password grant. Keycloak can reject this grant when MFA is
-enforced. Use `oidc-token` for stdio with MFA. HTTP mode uses the authorization
-code flow, so Keycloak handles MFA in the browser.
+`TAIGA_AUTH_MODE` selects the mode. The default is `auto`. Auto detection
+prefers `token`, then `oidc-token`, then `oidc`, then `normal`.
 
-`TAIGA_AUTH_MODE` selects the mode. The default is `auto`.
+`oidc` uses the OAuth password grant. Keycloak can reject this grant when MFA
+is enforced. Use `oidc-token` for stdio with MFA. HTTP mode uses the
+authorization code flow, so Keycloak handles MFA in the browser.
 
 For OIDC, the server gets a Keycloak access token. It sends the token to
-Taiga's `openid` login type, which is provided by
-[taiga-contrib-openid-auth](https://github.com/robrotheram/taiga-contrib-openid-auth).
-Taiga returns a normal auth token. The server does not pass the Keycloak token
-to the Taiga API.
+Taiga's `openid` login type, which the
+[taiga-contrib-openid-auth](https://github.com/robrotheram/taiga-contrib-openid-auth)
+plugin provides. Taiga returns a normal auth token. The server does not pass
+the Keycloak token to the Taiga API.
 
-Example for an OIDC instance:
+### stdio client configuration
+
+#### Claude Desktop
+
+Add an entry to `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
-    "taiga-mcp": {
-      "command": "npx",
-      "args": ["-y", "taiga-mcp-server"],
+    "mcp-taiga": {
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-taiga/src/index.js"],
       "env": {
         "TAIGA_API_URL": "https://taiga.example.com/api/v1",
-        "TAIGA_AUTH_MODE": "oidc",
-        "TAIGA_USERNAME": "your-keycloak-username",
-        "TAIGA_PASSWORD": "your-keycloak-password",
-        "TAIGA_OIDC_CLIENT_ID": "taiga",
-        "TAIGA_OIDC_CLIENT_SECRET": "your-client-secret",
-        "TAIGA_OIDC_ISSUER": "https://sso.example.com/realms/your-realm",
-        "TAIGA_OIDC_SCOPE": "openid email"
+        "TAIGA_USERNAME": "your_username",
+        "TAIGA_PASSWORD": "your_password"
       }
     }
   }
 }
 ```
 
-Taiga backend requirements:
+For an OIDC instance, set `TAIGA_AUTH_MODE`, `TAIGA_OIDC_CLIENT_ID`,
+`TAIGA_OIDC_ISSUER`, and the related variables instead. See docs/AUTHENTICATION.md.
 
-- `taiga-contrib-openid-auth` must be installed and enabled.
-- `PUBLIC_REGISTER_ENABLED` must be `True`. Alternatively, the user must exist
-  in Taiga with the same email address.
-- The Keycloak client must have Direct Access Grants enabled for stdio mode
-  `oidc`. Keep it off when MFA is enforced.
-- The scope must include `email`. Taiga matches users by email.
-
-#### Remote HTTP with MCP OAuth
+#### Claude Code
 
 ```bash
-MCP_TRANSPORT=http \
-MCP_HTTP_HOST=127.0.0.1 \
-MCP_HTTP_PORT=3000 \
-MCP_PUBLIC_URL=https://mcp.example.com/mcp \
-TAIGA_API_URL=https://taiga.example.com/api/v1 \
-TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm \
-TAIGA_MCP_AUDIENCE=https://mcp.example.com/mcp \
-node src/index.js
+claude mcp add taiga \
+  --env TAIGA_API_URL=https://taiga.example.com/api/v1 \
+  -- node /absolute/path/to/mcp-taiga/src/index.js
 ```
 
-The server publishes `/.well-known/oauth-protected-resource/mcp` and validates
-Keycloak JWTs. Each user gets a separate Taiga token. Add an audience mapper in
-Keycloak so the token `aud` contains `TAIGA_MCP_AUDIENCE`.
+Put `--env` flags after the server name. Add more flags for your auth mode.
 
-The full variable reference, Keycloak setup, client configurations for Claude
-Desktop, Claude Code, OpenCode, and Docker, verification steps, and
-troubleshooting are in **[AUTHENTICATION.md](AUTHENTICATION.md)**.
+#### OpenCode
 
-## 🎯 Usage Examples
+OpenCode V2 uses `mcp.servers`. Add an entry to `opencode.json`:
 
-### Sprint Management
-```
-🗣️ "Show me all sprints in project MyApp"
-📊 Returns: List of sprints with status and dates
-
-🗣️ "Get details for Sprint 5"
-🔍 Returns: Complete sprint information including:
-   - Basic info (ID, slug, status, order)
-   - Timeline (start/end dates, created/modified dates)
-   - Metrics (total/closed points, user story count)
-   - Team (owner, watchers, available roles)
-   - Description and user stories list
-   - Full JSON data for programmatic access
-
-🗣️ "Get detailed statistics for Sprint 5"
-📈 Returns: Progress stats, completion rates, user stories count
-
-🗣️ "Create a new sprint called 'Q1 Release' from 2024-01-01 to 2024-03-31"
-✅ Returns: Created sprint details
-```
-
-### Issue Tracking
-```
-🗣️ "List all issues in project MyApp"
-📋 Returns: Issues with sprint assignments and status
-
-🗣️ "Show me issue #123 details"
-🔍 Returns: Complete issue info including sprint, assignee, timeline
-
-🗣️ "Update issue 838 status to 'In Progress'"
-🔄 Returns: Issue status updated with confirmation
-
-🗣️ "Assign issue 838 to John Doe"
-👤 Returns: Issue assigned to team member with details
-
-🗣️ "Add issue 838 to Sprint 1.0.95"
-🏃 Returns: Issue moved to sprint with confirmation
-
-🗣️ "Remove issue 838 from sprint"
-🏃 Returns: Issue removed from sprint assignment
-
-🗣️ "What issues are in Sprint 3?"
-📋 Returns: All issues assigned to that sprint
-```
-
-### Project Management
-```
-🗣️ "Create a high-priority bug issue: 'Login page not working'"
-🐛 Returns: Created issue with details
-
-🗣️ "List all user stories in project MyApp"
-📝 Returns: User stories with status and assignments
-
-🗣️ "Show me user story #456 details"
-🔍 Returns: Complete user story info including project, status, and points
-
-🗣️ "Assign user story 456 to sprint 101"
-🏃 Returns: User story assigned to sprint with confirmation
-
-🗣️ "Unassign user story 456 from sprint"
-🏃 Returns: User story removed from sprint assignment
-
-🗣️ "Create these 5 issues in batch: Bug1, Bug2, Feature1, Task1, Task2"
-🚀 Returns: Batch creation results with individual success/failure status
-```
-
-### Batch Operations Examples
-```
-🗣️ "Batch create these issues in MyApp:
-- Bug: Login page broken (High priority)
-- Feature: Add search functionality (Medium priority) 
-- Task: Update documentation (Low priority)"
-📊 Returns: Created 3/3 issues successfully with reference numbers
-
-🗣️ "Batch create user stories:
-- User registration flow (5 points)
-- Password reset feature (3 points)
-- Email notifications (2 points)"
-📋 Returns: Created 3/3 user stories with story point assignments
-```
-
-### Advanced Query Examples
-```
-🗣️ "Find all high priority bugs assigned to john: status:open AND priority:high AND assignee:john AND type:bug"
-📊 Returns: Filtered list of critical bugs needing attention
-
-🗣️ "Show user stories with 5+ points created this week: points:>=5 AND created:this_week ORDER BY points DESC"
-📈 Returns: High-value stories with detailed point breakdown
-
-🗣️ "Search for API-related tasks: subject:contains:\"API\" OR description:contains:\"API\" LIMIT 10"
-🔍 Returns: All tasks mentioning API with relevance ranking
-```
-
-### Comment System Examples
-```
-🗣️ "Add comment to issue #123: 'This needs more testing before deployment'"
-💬 Returns: Comment added successfully with timestamp and user info
-
-🗣️ "Show me all comments for user story #456"
-📝 Returns: Complete comment history with user names and dates
-
-🗣️ "Edit comment #789 to say 'Updated implementation approach'"
-✏️ Returns: Comment updated successfully with new content
-
-🗣️ "Delete comment #321"
-🗑️ Returns: Comment removed from the discussion thread
-```
-
-### File Attachment Examples
-```
-🗣️ "Upload design.pdf to user story #456 with description 'UI mockup v2'"
-📎 Returns: File uploaded successfully with size and metadata
-
-🗣️ "Upload screenshot.png to issue #123 in project MyApp"
-📸 Returns: Image file attached with automatic MIME type detection
-
-🗣️ "List all attachments for issue #789"
-📂 Returns: Complete attachment list with filenames, sizes, and upload dates
-
-🗣️ "Download attachment #123 to /Downloads/documents/"
-⬇️ Returns: File downloaded successfully to specified location
-
-🗣️ "Delete attachment #456"
-🗑️ Returns: Attachment removed from the project
-```
-
-### File Upload Methods
-The system supports two upload methods optimized for different use cases:
-
-**Method 1: File Path (Recommended for Claude Desktop)**
-```json
+```jsonc
 {
-  "itemType": "issue",
-  "itemId": 123,
-  "projectIdentifier": "MyApp",
-  "filePath": "design.pdf",
-  "description": "UI mockup v2"
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "local",
+        "command": ["node", "/absolute/path/to/mcp-taiga/src/index.js"],
+        "environment": {
+          "TAIGA_API_URL": "https://taiga.example.com/api/v1",
+          "TAIGA_USERNAME": "{env:TAIGA_USERNAME}",
+          "TAIGA_PASSWORD": "{env:TAIGA_PASSWORD}"
+        }
+      }
+    }
+  }
 }
 ```
 
-**Method 2: Base64 Data (For programmatic use)**
+Use `{env:NAME}` to read a variable from your shell. Do not write secrets into
+the file.
+
+#### Docker
+
 ```json
 {
-  "itemType": "issue", 
-  "itemId": 123,
-  "projectIdentifier": "MyApp",
-  "fileData": "base64_encoded_file_content",
-  "fileName": "design.pdf",
-  "mimeType": "application/pdf",
-  "description": "UI mockup v2"
+  "mcpServers": {
+    "mcp-taiga": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "--env-file", "/absolute/path/to/.env",
+        "mcp-taiga:latest"
+      ]
+    }
+  }
 }
 ```
 
-### Epic Management Examples
-```
-🗣️ "Create epic 'API v2.0 Migration' in project MyApp with description 'Complete API redesign'"
-🏛️ Returns: Epic created with ID, color, and project association
+### HTTP client configuration
 
-🗣️ "List all epics in project MyApp"
-📋 Returns: Epic list with progress stats and linked user stories count
+With the systemd service, the endpoint is `http://127.0.0.1:8766/mcp`.
 
-🗣️ "Get details for epic #789"
-📊 Returns: Epic overview with progress, status, and linked user stories
+#### OpenCode
 
-🗣️ "Link user story #456 to epic #789"
-🔗 Returns: Story successfully linked to epic for better organization
+OpenCode uses OAuth for remote servers. This configuration reuses the `taiga`
+Keycloak client and pins the loopback callback port:
 
-🗣️ "Update epic #789 status to 'In Progress' and add tag 'backend'"
-✏️ Returns: Epic updated with new status and organizational tags
-```
-
-### Wiki Management Examples
-```
-🗣️ "Create wiki page 'api-documentation' in project MyApp with content about API usage"
-📖 Returns: Wiki page created with slug, project association, and content preview
-
-🗣️ "List all wiki pages in project MyApp"
-📋 Returns: Complete wiki page list with modification dates and content summaries
-
-🗣️ "Get wiki page 'user-guide' details from project MyApp"
-🔍 Returns: Full wiki content, metadata, watchers, and version information
-
-🗣️ "Update wiki page 'installation-guide' with new Docker instructions"
-✏️ Returns: Wiki page updated with new content and incremented version
-
-🗣️ "Watch wiki page 'api-documentation' for change notifications"
-👁️ Returns: Successfully subscribed to wiki page change notifications
-
-🗣️ "Delete wiki page 'outdated-info' from project MyApp"
-🗑️ Returns: Wiki page permanently deleted with confirmation details
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8766/mcp",
+        "oauth": {
+          "client_id": "taiga",
+          "client_secret": "{env:TAIGA_OIDC_CLIENT_SECRET}",
+          "scope": "openid email",
+          "callback_port": 19876,
+          "redirect_uri": "http://127.0.0.1:19876/callback"
+        }
+      }
+    }
+  }
+}
 ```
 
-## 🔧 Available Tools (76 Total)
+Register `http://127.0.0.1:19876/callback` as a valid redirect URI of the
+`taiga` client in Keycloak. Keep the client secret in an environment variable.
+Run `/mcps` in OpenCode to sign in.
 
-### 🔐 Authentication (1 tool)
+#### Claude Code
+
+```bash
+claude mcp add --transport http taiga http://127.0.0.1:8766/mcp
+```
+
+Then run `/mcp` and complete the sign-in. Claude Code registers a dynamic
+client. Configure dynamic client registration or a pre-registered client in
+Keycloak first.
+
+### Where to find more
+
+docs/AUTHENTICATION.md contains the full variable reference, the Keycloak setup,
+all client configurations, verification steps, and troubleshooting.
+
+## Usage examples
+
+### Sprint management
+
+```
+"Show me all sprints in project MyApp"
+→ List of sprints with status and dates
+
+"Get details for Sprint 5"
+→ Sprint info: timeline, metrics, team, user stories
+
+"Create a new sprint called 'Q1 Release' from 2024-01-01 to 2024-03-31"
+→ Created sprint details
+```
+
+### Issue tracking
+
+```
+"List all issues in project MyApp"
+→ Issues with sprint assignments and status
+
+"Update issue 838 status to 'In Progress'"
+→ Status updated with confirmation
+
+"Assign issue 838 to John Doe"
+→ Issue assigned to a team member
+
+"Add issue 838 to Sprint 1.0.95"
+→ Issue moved to the sprint
+```
+
+### User stories and tasks
+
+```
+"List all user stories in project MyApp"
+→ User stories with status and assignments
+
+"Create these 5 issues in batch: Bug1, Bug2, Feature1, Task1, Task2"
+→ Batch results with success status per item
+
+"Show user stories with 5+ points created this week:
+ points:>=5 AND created:this_week ORDER BY points DESC"
+→ Filtered stories with point breakdown
+```
+
+### Comments and attachments
+
+```
+"Add comment to issue #123: 'This needs more testing'"
+→ Comment added with timestamp
+
+"Upload design.pdf to user story #456"
+→ File uploaded with size and metadata
+
+"Download attachment #123 to /Downloads/documents/"
+→ File downloaded to the target path
+```
+
+### Epics and wiki
+
+```
+"Create epic 'API v2.0 Migration' in project MyApp"
+→ Epic created with ID and color
+
+"Link user story #456 to epic #789"
+→ Story linked to the epic
+
+"Create wiki page 'api-documentation' with content about API usage"
+→ Wiki page created with slug
+```
+
+## Available tools (76)
+
+### Authentication (1 tool)
+
 | Tool | Description |
 |------|-------------|
 | `authenticate` | Authenticate with the Taiga API. Accepts username and password, or a Keycloak `accessToken` for OIDC instances. |
 
-### 📁 Project Management (6 tools)
+### Project management (6 tools)
+
 | Tool | Description |
 |------|-------------|
 | `listProjects` | Get all accessible projects |
@@ -502,7 +399,8 @@ The system supports two upload methods optimized for different use cases:
 | `editProject` | Update project name, description, privacy, or modules |
 | `getProjectStats` | Get point and milestone statistics for a project |
 
-### 🏃 Sprint Management (7 tools)
+### Sprint management (7 tools)
+
 | Tool | Description |
 |------|-------------|
 | `listMilestones` | List all sprints in a project |
@@ -513,7 +411,8 @@ The system supports two upload methods optimized for different use cases:
 | `deleteMilestone` | Permanently delete a sprint |
 | `getIssuesByMilestone` | View all issues in a sprint |
 
-### 🐛 Issue Management (12 tools)
+### Issue management (12 tools)
+
 | Tool | Description |
 |------|-------------|
 | `listIssues` | List issues with sprint info |
@@ -529,7 +428,8 @@ The system supports two upload methods optimized for different use cases:
 | `listIssuePriorities` | List issue priorities with their IDs |
 | `listIssueSeverities` | List issue severities with their IDs |
 
-### 📝 User Story Management (8 tools)
+### User story management (8 tools)
+
 | Tool | Description |
 |------|-------------|
 | `listUserStories` | View user stories in a project |
@@ -541,7 +441,8 @@ The system supports two upload methods optimized for different use cases:
 | `deleteUserStory` | Permanently delete a user story |
 | `listUserStoryStatuses` | List user story statuses with their IDs |
 
-### ✅ Task Management (6 tools)
+### Task management (6 tools)
+
 | Tool | Description |
 |------|-------------|
 | `createTask` | Create tasks linked to user stories |
@@ -551,21 +452,24 @@ The system supports two upload methods optimized for different use cases:
 | `deleteTask` | Permanently delete a task |
 | `listTaskStatuses` | List task statuses with their IDs |
 
-### 🚀 Batch Operations (3 tools)
+### Batch operations (3 tools)
+
 | Tool | Description |
 |------|-------------|
 | `batchCreateIssues` | Batch create multiple issues (up to 20) |
 | `batchCreateUserStories` | Batch create multiple user stories |
 | `batchCreateTasks` | Batch create multiple tasks for a user story |
 
-### 🔍 Advanced Search (3 tools)
+### Advanced search (3 tools)
+
 | Tool | Description |
 |------|-------------|
 | `advancedSearch` | Execute advanced SQL-like queries |
 | `queryHelp` | Get query syntax help and examples |
 | `validateQuery` | Validate query syntax before execution |
 
-### 💬 Comment System (4 tools)
+### Comment system (4 tools)
+
 | Tool | Description |
 |------|-------------|
 | `addComment` | Add comments to issues, stories, or tasks |
@@ -573,36 +477,40 @@ The system supports two upload methods optimized for different use cases:
 | `editComment` | Edit existing comments |
 | `deleteComment` | Delete comments |
 
-### 📎 File Attachments (4 tools)
-| Tool | Description | Key Features |
-|------|-------------|--------------|
-| `uploadAttachment` | Upload files to issues, stories, or tasks | Dual method support (file path/Base64), smart path resolution |
-| `listAttachments` | View attachment list for items | Complete metadata with file sizes and upload dates |
-| `downloadAttachment` | Download attachments by ID | Flexible download path management |
-| `deleteAttachment` | Delete attachments | Safe deletion with confirmation |
+### File attachments (4 tools)
 
-### 🏛️ Epic Management (7 tools)
 | Tool | Description |
 |------|-------------|
-| `createEpic` | Create large-scale Epic features |
-| `listEpics` | List all Epics in a project |
-| `getEpic` | Get Epic details and progress stats |
-| `updateEpic` | Update Epic information and status |
-| `linkStoryToEpic` | Link User Stories to Epics |
-| `unlinkStoryFromEpic` | Remove Story-Epic associations |
-| `deleteEpic` | Permanently delete an Epic |
+| `uploadAttachment` | Upload files by path or Base64 to issues, stories, or tasks |
+| `listAttachments` | View attachment list with file sizes and upload dates |
+| `downloadAttachment` | Download attachments by ID |
+| `deleteAttachment` | Delete attachments |
 
-### 📖 Wiki Management (6 tools)
+### Epic management (7 tools)
+
 | Tool | Description |
 |------|-------------|
-| `createWikiPage` | Create project Wiki pages with Markdown support |
-| `listWikiPages` | List all Wiki pages in a project |
-| `getWikiPage` | Get Wiki page details by ID or slug |
-| `updateWikiPage` | Update Wiki page content and settings |
-| `deleteWikiPage` | Delete Wiki pages (irreversible) |
-| `watchWikiPage` | Watch/unwatch Wiki pages for notifications |
+| `createEpic` | Create large-scale epic features |
+| `listEpics` | List all epics in a project |
+| `getEpic` | Get epic details and progress stats |
+| `updateEpic` | Update epic information and status |
+| `linkStoryToEpic` | Link user stories to epics |
+| `unlinkStoryFromEpic` | Remove story-epic associations |
+| `deleteEpic` | Permanently delete an epic |
 
-### 🏷️ Tag Management (4 tools)
+### Wiki management (6 tools)
+
+| Tool | Description |
+|------|-------------|
+| `createWikiPage` | Create project wiki pages with Markdown support |
+| `listWikiPages` | List all wiki pages in a project |
+| `getWikiPage` | Get wiki page details by ID or slug |
+| `updateWikiPage` | Update wiki page content and settings |
+| `deleteWikiPage` | Delete wiki pages (irreversible) |
+| `watchWikiPage` | Watch or unwatch wiki pages for notifications |
+
+### Tag management (4 tools)
+
 | Tool | Description |
 |------|-------------|
 | `listProjectTags` | List project tags with their colors |
@@ -610,7 +518,8 @@ The system supports two upload methods optimized for different use cases:
 | `editProjectTag` | Rename or recolor a project tag |
 | `deleteProjectTag` | Delete a tag definition from a project |
 
-### 👥 Membership Management (4 tools)
+### Membership management (4 tools)
+
 | Tool | Description |
 |------|-------------|
 | `createMembership` | Add or invite a user to a project |
@@ -618,114 +527,47 @@ The system supports two upload methods optimized for different use cases:
 | `deleteMembership` | Remove a user from a project |
 | `listRoles` | List available roles with their IDs |
 
-### 👤 User Management (1 tool)
+### User management (1 tool)
+
 | Tool | Description |
 |------|-------------|
 | `listUsers` | List Taiga users, optionally filtered by project |
 
-## 🚀 Why Choose Taiga MCP Server?
+## Documentation
 
-- **🔥 Zero Setup**: Works immediately with npx
-- **🧠 AI-Native**: Built specifically for conversational project management
-- **🔗 Complete Integration**: Full Taiga API coverage with 76 tools
-- **📊 Rich Data**: Detailed progress tracking and statistics
-- **🎯 Sprint-Focused**: Advanced sprint-issue relationship tracking  
-- **🛡️ Secure**: Environment-based credential management
-- **🚀 Batch Operations**: Efficient bulk operations for large projects
-- **💬 Team Collaboration**: Complete comment system for enhanced communication  
-- **📎 File Management**: Dual upload methods (file path/Base64) with Claude Desktop optimization
-- **🏛️ Enterprise-Ready**: Epic management for large-scale project organization
-- **📖 Knowledge Management**: Complete Wiki system for project documentation
-- **🔍 Advanced Search**: SQL-like query syntax for complex data filtering
+| Document | Content |
+|----------|---------|
+| docs/AUTHENTICATION.md(docs/AUTHENTICATION.md) | Install, all authentication modes, Keycloak setup, systemd service, client configs, troubleshooting |
+| [CHANGELOG.md](CHANGELOG.md) | Release history and unreleased changes |
+| [test/README.md](test/README.md) | Test suites and how to run them |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
+| [.agents/skill/taiga/SKILL.md](.agents/skill/taiga/SKILL.md) | Writing-style skill for Taiga content |
 
-## 🙏 Acknowledgments
+The upstream project keeps a historical wiki with translated guides:
+[taigaMcpServer wiki](https://github.com/greddy7574/taigaMcpServer/wiki).
+The guides describe older versions. Use the documents in this repository as
+the current reference.
 
-### Attribution and Legal Notice
-This project was **inspired by** [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA) by [adriapedralbes](https://github.com/adriapedralbes). This version represents a substantial rewrite and reimplementation with entirely new architecture, features, and functionality while using the same ISC license terms.
-
-### AI-Assisted Development
-🤖 **Developed with Claude Code**: This entire project was collaboratively developed with [Claude Code](https://claude.ai/code), demonstrating the power of AI-assisted software development. The architecture, implementation, testing, and documentation were all created through human-AI collaboration.
-
-### Key Enhancements
-From the original basic concept, this version expanded to include:
-
-- **Complete Architectural Redesign**: Professional modular tool system (v1.5.0+)
-- **76 MCP Tools**: From basic functionality to enterprise-grade project management
-- **Advanced Sprint Management**: Complete milestone tracking with detailed statistics
-- **Enhanced Issue Management**: Full issue lifecycle with sprint associations  
-- **Batch Operations**: Efficient bulk creation for large-scale projects (v1.6.0)
-- **Advanced Query System**: SQL-like syntax for complex data filtering (v1.6.1)
-- **Team Collaboration**: Complete comment system for enhanced communication (v1.7.0)
-- **File Management**: Full attachment lifecycle with multi-format support (v1.7.1)
-- **Epic Management**: Enterprise-grade large-scale project organization (v1.8.0)
-- **Professional Code Quality**: Error handling, formatting, comprehensive testing
-- **Comprehensive Documentation**: Professional guides and examples in 3 languages
-- **Automated CI/CD**: Dual registry publishing with complete automation
-
-**Original concept**: Basic Taiga MCP connectivity  
-**This implementation**: Full-featured Taiga project management suite with entirely new architecture
-
-This reimplementation acknowledges the foundational concept while showcasing the collaborative potential of AI-assisted software development.
-
-## 📚 Documentation
-
-**Complete documentation is available on our [GitHub Wiki](https://github.com/greddy7574/taigaMcpServer/wiki) 📖**
-
-### 🌐 Multi-Language Support
-
-Our documentation is available in three languages:
-
-- **🇺🇸 [English](https://github.com/greddy7574/taigaMcpServer/wiki/Home.en)** - Complete English documentation
-- **🇨🇳 [简体中文](https://github.com/greddy7574/taigaMcpServer/wiki/Home.zh-CN)** - 完整的简体中文文档
-- **🇹🇼 [繁體中文](https://github.com/greddy7574/taigaMcpServer/wiki/Home.zh-TW)** - 完整的繁體中文文件
-
-### 🎯 Quick Navigation
-
-| Section | English                                                                               | 简体中文                                                                              | 繁體中文                                                                            |
-|---------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| **Getting Started** | [Installation Guide](https://github.com/greddy7574/taigaMcpServer/wiki/Installation.en) | [安装指南](https://github.com/greddy7574/taigaMcpServer/wiki/Installation.zh-CN)      | [安裝指南](https://github.com/greddy7574/taigaMcpServer/wiki/Installation.zh-TW)    |
-| **API Reference** | [API Reference](https://github.com/greddy7574/taigaMcpServer/wiki/API-Reference.en)   | [API 参考](https://github.com/greddy7574/taigaMcpServer/wiki/API-Reference.zh-CN)   | [API 參考](https://github.com/greddy7574/taigaMcpServer/wiki/API-Reference.zh-TW) |
-| **Architecture** | [Architecture](https://github.com/greddy7574/taigaMcpServer/wiki/ARCHITECTURE.en)   | [架构概览](https://github.com/greddy7574/taigaMcpServer/wiki/ARCHITECTURE.zh-CN) | [架構概覽](https://github.com/greddy7574/taigaMcpServer/wiki/ARCHITECTURE.zh-TW)    |
-| **CI/CD Guide** | [CI/CD Guide](https://github.com/greddy7574/taigaMcpServer/wiki/CICD.en)            | [CI/CD 指南](https://github.com/greddy7574/taigaMcpServer/wiki/CICD.zh-CN)          | [CI/CD 指南](https://github.com/greddy7574/taigaMcpServer/wiki/CICD.zh-TW)        |
-
-### 👩‍💻 Developer Resources
-
-| Topic | English                                                                             | 简体中文                                                                       | 繁體中文                                                                       |
-|-------|-------------------------------------------------------------------------------------|----------------------------------------------------------------------------|----------------------------------------------------------------------------|
-| **Design Document** | [Design](https://github.com/greddy7574/taigaMcpServer/wiki/DESIGN.en)               | [设计文档](https://github.com/greddy7574/taigaMcpServer/wiki/DESIGN.zh-CN)     | [設計文件](https://github.com/greddy7574/taigaMcpServer/wiki/DESIGN.zh-TW)     |
-| **First Steps** | [First Steps](https://github.com/greddy7574/taigaMcpServer/wiki/First-Steps.en)     | [第一步](https://github.com/greddy7574/taigaMcpServer/wiki/First-Steps.zh-CN) | [第一步](https://github.com/greddy7574/taigaMcpServer/wiki/First-Steps.zh-TW) |
-| **Configuration** | [Configuration](https://github.com/greddy7574/taigaMcpServer/wiki/Configuration.en) | [配置说明](https://github.com/greddy7574/taigaMcpServer/wiki/Configuration.zh-CN)   | [設定說明](https://github.com/greddy7574/taigaMcpServer/wiki/Configuration.zh-TW)   |
-
-> 💡 **Tip**: The Wiki provides better search, navigation, and mobile experience!
-
-## 🚀 Automated Publishing
-
-This project features a fully automated CI/CD pipeline:
+## Development
 
 ```bash
-npm version patch              # Create new version
-git push origin main --tags    # Trigger automated publishing
+npm test              # unit, quick, HTTP auth, query parser, assignee rendering
+npm run test:unit     # unit tests only
+npm run test:http     # offline HTTP and OAuth test
+npm run test:full     # MCP protocol + integration suites
 ```
 
-**Automated Flow**: Tests → NPM Publish → GitHub Packages → Release Creation  
-**Dual Registry Support**: Available on both NPM and GitHub Package Registry  
-**Full Documentation**: See [CI/CD Guide](https://github.com/greddy7574/taigaMcpServer/wiki/CICD.en) for complete setup
+See [test/README.md](test/README.md) for the full test layout.
 
-## 🤝 Contributing
+## Attribution and license
 
-Issues and pull requests are welcome! Please visit our [GitHub repository](https://github.com/greddy7574/taigaMcpServer) to contribute.
+ISC License.
 
-## 📄 License
+This project was **inspired by** [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
+by [adriapedralbes](https://github.com/adriapedralbes), and builds on the
+[taigaMcpServer](https://github.com/greddy7574/taigaMcpServer) work by
+greddy7574. This repository is a substantial fork with a new architecture,
+the HTTP transport, OIDC integration, and additional tools. It keeps the same
+ISC license terms.
 
-ISC License - This project is licensed under the ISC License, same as the original [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA).
-
-### Project Information
-- **Original Inspiration**: [adriapedralbes](https://github.com/adriapedralbes) / [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
-- **This Implementation**: Substantial rewrite by greddy7574@gmail.com with AI assistance from Claude Code
-- **License**: ISC License
-- **Architecture**: Entirely new modular design with 76 MCP tools across 15 categories
-- **Current Version**: v1.8.0 - Enterprise Integration Edition with Epic Management
-
----
-
-**Enhanced with ❤️ for agile teams using Taiga project management**
+Parts of the original work were developed collaboratively with Claude Code.

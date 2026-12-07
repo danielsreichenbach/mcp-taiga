@@ -1,13 +1,13 @@
 version: '3.8'
 
 services:
-  taiga-mcp-server:
+  mcp-taiga:
     build:
       context: .
       dockerfile: Dockerfile
       target: production
-    image: taiga-mcp-server:latest
-    container_name: taiga-mcp-server
+    image: mcp-taiga:latest
+    container_name: mcp-taiga
     restart: unless-stopped
     
     # Environment variables
@@ -51,15 +51,15 @@ services:
         max-file: "3"
 
   # Optional: Streamable HTTP with MCP OAuth
-  taiga-mcp-http:
+  mcp-taiga-http:
     profiles:
       - http
     build:
       context: .
       dockerfile: Dockerfile
       target: production
-    image: taiga-mcp-server:latest
-    container_name: taiga-mcp-http
+    image: mcp-taiga:latest
+    container_name: mcp-taiga-http
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -83,15 +83,15 @@ services:
         max-file: "3"
 
 # Optional: Development service
-  taiga-mcp-dev:
+  mcp-taiga-dev:
     profiles:
       - dev
     build:
       context: .
       dockerfile: Dockerfile
       target: build
-    image: taiga-mcp-server:dev
-    container_name: taiga-mcp-server-dev
+    image: mcp-taiga:dev
+    container_name: mcp-taiga-dev
     volumes:
       - .:/app
       - /app/node_modules

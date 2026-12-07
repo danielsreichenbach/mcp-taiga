@@ -1,7 +1,7 @@
 # Installation and Authentication
 
-This guide shows how to install `taiga-mcp-server` and configure it for every
-supported authentication method and transport.
+This guide shows how to install `mcp-taiga` from a git checkout and configure
+it for every supported authentication method and transport.
 
 The server has two transports:
 
@@ -67,27 +67,11 @@ For OIDC in stdio mode, step 2 has two parts:
 
 Node.js 18 or newer is required. The MCP SDK requires Node.js 18.
 
-### Run with npx (no install)
+### Run from source (git)
 
 ```bash
-npx -y taiga-mcp-server
-```
-
-The process waits for MCP messages on stdin. You do not run it by hand. Your
-MCP client starts it.
-
-### Install globally
-
-```bash
-npm install -g taiga-mcp-server
-taiga-mcp
-```
-
-### Run from source
-
-```bash
-git clone https://github.com/greddy7574/taigaMcpServer.git
-cd taigaMcpServer
+git clone https://github.com/danielsreichenbach/mcp-taiga.git
+cd mcp-taiga
 npm ci
 cp .env.example .env
 ```
@@ -99,8 +83,8 @@ Edit `.env`. Then point your MCP client at `node /absolute/path/src/index.js`.
 stdio mode:
 
 ```bash
-docker build -t taiga-mcp-server .
-docker run --rm -i --env-file .env taiga-mcp-server
+docker build -t mcp-taiga .
+docker run --rm -i --env-file .env mcp-taiga
 ```
 
 HTTP mode:
@@ -111,7 +95,7 @@ docker run --rm -p 3000:3000 \
   -e MCP_HTTP_HOST=0.0.0.0 \
   -e MCP_HTTP_PORT=3000 \
   --env-file .env \
-  taiga-mcp-server
+  mcp-taiga
 ```
 
 Or use the compose profile:
@@ -120,7 +104,8 @@ Or use the compose profile:
 docker compose --profile http up --build
 ```
 
-Set `MCP_PUBLIC_URL`, `TAIGA_OIDC_ISSUER`, and `TAIGA_MCP_AUDIENCE` in `.env`.
+Set `MCP_PUBLIC_URL`, `TAIGA_OIDC_ISSUER`, and either `TAIGA_MCP_AUDIENCE` or
+`TAIGA_MCP_ALLOWED_CLIENT_IDS` in `.env`.
 
 ## Choose an authentication mode
 
@@ -220,8 +205,8 @@ Edit `claude_desktop_config.json`.
 {
   "mcpServers": {
     "taiga": {
-      "command": "npx",
-      "args": ["-y", "taiga-mcp-server"],
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-taiga/src/index.js"],
       "env": {
         "TAIGA_API_URL": "https://taiga.example.com/api/v1",
         "TAIGA_AUTH_MODE": "oidc",
@@ -251,7 +236,7 @@ claude mcp add taiga \
   --env TAIGA_OIDC_CLIENT_SECRET=your-client-secret \
   --env TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm \
   --env TAIGA_OIDC_SCOPE="openid email" \
-  -- npx -y taiga-mcp-server
+  -- node /absolute/path/to/mcp-taiga/src/index.js
 ```
 
 Alternatively, add this entry to `.mcp.json`:
@@ -260,8 +245,8 @@ Alternatively, add this entry to `.mcp.json`:
 {
   "mcpServers": {
     "taiga": {
-      "command": "npx",
-      "args": ["-y", "taiga-mcp-server"],
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-taiga/src/index.js"],
       "env": {
         "TAIGA_API_URL": "https://taiga.example.com/api/v1",
         "TAIGA_AUTH_TOKEN": "your-taiga-token"
@@ -283,7 +268,7 @@ OpenCode V2 uses `mcp.servers`. Add this entry to `opencode.json` or
     "servers": {
       "taiga": {
         "type": "local",
-        "command": ["npx", "-y", "taiga-mcp-server"],
+        "command": ["node", "/absolute/path/to/mcp-taiga/src/index.js"],
         "environment": {
           "TAIGA_API_URL": "https://taiga.example.com/api/v1",
           "TAIGA_AUTH_MODE": "oidc",
@@ -313,7 +298,7 @@ the file.
       "args": [
         "run", "--rm", "-i",
         "--env-file", "/absolute/path/to/.env",
-        "taiga-mcp-server:latest"
+        "mcp-taiga:latest"
       ]
     }
   }
@@ -337,6 +322,105 @@ node src/index.js
 
 You can also run `npm run start:http`.
 
+### Run as a systemd user service
+
+On a workstation, run the server as a systemd user service. The service starts
+when the user logs in. It restarts after a crash. Every MCP client on the
+machine can then sign in through Keycloak.
+
+**1. Create the environment file.**
+
+Store the configuration in `~/.config/mcp-taiga/mcp-taiga.env`. Keep the file
+outside the repository so it never reaches Git:
+
+```bash
+mkdir -p ~/.config/mcp-taiga
+```
+
+```ini
+# ~/.config/mcp-taiga/mcp-taiga.env
+MCP_TRANSPORT=http
+MCP_HTTP_HOST=127.0.0.1
+MCP_HTTP_PORT=8766
+MCP_PUBLIC_URL=http://127.0.0.1:8766/mcp
+TAIGA_API_URL=https://taiga.example.com/api/v1
+TAIGA_OIDC_ISSUER=https://sso.example.com/realms/your-realm
+TAIGA_MCP_ALLOWED_CLIENT_IDS=taiga
+```
+
+Restrict the file to the owner:
+
+```bash
+chmod 600 ~/.config/mcp-taiga/mcp-taiga.env
+```
+
+Notes on this file:
+
+- `MCP_HTTP_HOST=127.0.0.1` keeps the server on the loopback interface. Only
+  local clients can reach it. No TLS termination is required.
+- The server accepts an `http` `MCP_PUBLIC_URL` only for a local address. A
+  non-local public URL must use HTTPS.
+- `TAIGA_MCP_ALLOWED_CLIENT_IDS=taiga` accepts tokens from the `taiga`
+  Keycloak client. This is the minimal setup: the client needs only the
+  `openid` and `email` scopes, no Keycloak scope changes. For stricter
+  binding, set `TAIGA_MCP_AUDIENCE` and add an audience mapper (see
+  [Restrict tokens to this server](#5-restrict-tokens-to-this-server-http-mode)).
+
+**2. Create the unit file.**
+
+Create `~/.config/systemd/user/mcp-taiga.service`:
+
+```ini
+[Unit]
+Description=Taiga MCP Server (streamable-http, MCP OAuth)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/mcp-taiga/mcp-taiga.env
+ExecStart=%h/.local/share/mise/installs/node/24/bin/node %h/Repos/github.com/danielsreichenbach/mcp-taiga/src/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+`%h` expands to the home directory of the user. Adapt `ExecStart` to your
+system:
+
+- The first path is the Node.js binary. This example uses the Node.js 24
+  installation managed by mise. Any Node.js 18 or newer binary works.
+- The second path is the repository checkout that contains `src/index.js`.
+
+**3. Enable and start the service.**
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now mcp-taiga.service
+```
+
+**4. Verify the service.**
+
+```bash
+systemctl --user status mcp-taiga.service
+journalctl --user -u mcp-taiga.service -n 20
+curl -s http://127.0.0.1:8766/healthz
+```
+
+The startup log shows the listen URL, the OIDC issuer, and the audience:
+
+```
+Taiga MCP HTTP server listening on http://127.0.0.1:8766/mcp
+OIDC issuer: https://sso.example.com/realms/your-realm
+Audience: http://127.0.0.1:8766/mcp
+```
+
+A systemd user service runs inside the user session. It stops when the last
+session of the user ends. MCP clients usually run in the same session, so this
+is normally not a problem. Run `loginctl enable-linger $USER` when the service
+must start before the first login.
+
 ### HTTP environment variables
 
 | Variable | Required | Default | Description |
@@ -349,8 +433,8 @@ You can also run `npm run start:http`.
 | `MCP_MAX_BODY_SIZE` | No | `25mb` | Maximum JSON body size. Attachments use base64. |
 | `MCP_DOCS_URL` | No | server root | Documentation URL in the metadata. |
 | `TAIGA_OIDC_ISSUER` | Yes | none | Keycloak issuer URL. |
-| `TAIGA_MCP_AUDIENCE` | No | `MCP_PUBLIC_URL` | Required token audience. It must match the Keycloak mapper. |
-| `TAIGA_MCP_ALLOWED_CLIENT_IDS` | No | none | Allowed `azp` values. Use only when you cannot set an audience. |
+| `TAIGA_MCP_AUDIENCE` | No | `MCP_PUBLIC_URL` | Token audience. It must match the Keycloak audience mapper. |
+| `TAIGA_MCP_ALLOWED_CLIENT_IDS` | No | none | Allowed `azp` values. Valid on its own; needs no Keycloak scope changes. |
 | `TAIGA_MCP_REQUIRED_SCOPES` | No | none | Comma-separated scopes the token must contain. |
 | `TAIGA_MCP_TOKEN_CACHE_SECONDS` | No | `300` | How long to cache a Taiga token per user. |
 | `TAIGA_API_URL` | Yes | `https://api.taiga.io/api/v1` | Taiga API base URL. |
@@ -391,13 +475,44 @@ OpenCode V2:
 OpenCode uses OAuth by default for remote servers. Run `/mcps` to sign in. If
 Keycloak dynamic registration is off, add `oauth.client_id`.
 
+For the local systemd service, pre-register the client. This configuration
+reuses the `taiga` Keycloak client and pins the loopback callback port:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "taiga": {
+        "type": "remote",
+        "url": "http://127.0.0.1:8766/mcp",
+        "oauth": {
+          "client_id": "taiga",
+          "client_secret": "{env:TAIGA_OIDC_CLIENT_SECRET}",
+          "scope": "openid email",
+          "callback_port": 19876,
+          "redirect_uri": "http://127.0.0.1:19876/callback"
+        }
+      }
+    }
+  }
+}
+```
+
+Register `http://127.0.0.1:19876/callback` as a valid redirect URI of the
+`taiga` client in Keycloak. Keep the client secret in an environment variable.
+Do not write the secret into the configuration file.
+
 Claude Code:
 
 ```bash
 claude mcp add --transport http taiga https://mcp.example.com/mcp
 ```
 
-Then run `/mcp` and complete the sign-in.
+Then run `/mcp` and complete the sign-in. For a local service, use the loopback
+URL `http://127.0.0.1:8766/mcp`. Claude Code registers a dynamic client, so
+configure dynamic client registration or a pre-registered client first (see
+step 6).
 
 #### Headless clients
 
@@ -540,24 +655,29 @@ The Taiga plugin links users in this order:
 Set `PUBLIC_REGISTER_ENABLED=True`, or create the Taiga user with the same email
 address first.
 
-### 5. Add the MCP audience (HTTP mode)
+### 5. Restrict tokens to this server (HTTP mode)
 
-The MCP server must reject tokens issued for other services. The token must
-contain the MCP resource URL in its `aud` claim.
+The MCP server must reject tokens issued for other services. A token passes
+when its `aud` claim contains the audience, or when its client ID (`azp`) is
+allow-listed. Set at least one of the two.
 
-1. Open **Client scopes** and create a client scope named `taiga-mcp-audience`.
+**Client-ID allow-list (minimal setup).** Set `TAIGA_MCP_ALLOWED_CLIENT_IDS`
+to the client IDs that may call the server. The server accepts any valid
+token from those clients. No Keycloak scope changes are needed; the client
+only needs the `openid` and `email` scopes.
+
+**Audience mapper (stronger binding).** Set `TAIGA_MCP_AUDIENCE` to the
+resource identifier and make Keycloak put it into the token's `aud` claim:
+
+1. Open **Client scopes** and create a client scope named `mcp-taiga-audience`.
 2. Add a mapper of type **Audience**.
 3. Set **Included Custom Audience** to your `TAIGA_MCP_AUDIENCE` value.
 4. Add the mapper to the access token only, not the ID token.
-5. Open **Client scopes** and add `taiga-mcp-audience` to the realm default
+5. Open **Client scopes** and add `mcp-taiga-audience` to the realm default
    client scopes.
 
 Use a realm default scope. Clients that register through DCR then get the
 audience mapper automatically.
-
-If you cannot change Keycloak, set `TAIGA_MCP_ALLOWED_CLIENT_IDS` to the client
-IDs that may call the server. This fallback accepts any valid token from those
-clients. Prefer the audience mapper.
 
 ### 6. Allow MCP clients (HTTP mode)
 
@@ -591,8 +711,8 @@ The client ID is `taiga`. You can confirm both in
 {
   "mcpServers": {
     "taiga": {
-      "command": "npx",
-      "args": ["-y", "taiga-mcp-server"],
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-taiga/src/index.js"],
       "env": {
         "TAIGA_API_URL": "https://taiga.example.com/api/v1",
         "TAIGA_AUTH_MODE": "oidc",
@@ -764,7 +884,8 @@ to keep it out of your shell history.
   avoids this. `oidc-token` needs a new token when it expires.
 - In HTTP mode, terminate TLS at a reverse proxy.
 - Keep `MCP_HTTP_HOST=127.0.0.1` when a local proxy runs on the same host.
-- Keep the audience check on. The allowlist is a weaker fallback.
+- Keep at least one token check on: the audience mapper or the client-ID
+  allow-list.
 - Restrict Keycloak DCR with trusted hosts and allowed redirect URIs.
 - The Taiga token cache keeps working after a Keycloak user is disabled. Lower
   `TAIGA_MCP_TOKEN_CACHE_SECONDS` to shorten this window.

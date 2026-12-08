@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
+### Changed
+
+- Republish with the updated npm account email. Version 1.0.0 was
+  published under the previous account email;
+  npm freezes that metadata at publish time. No code changes.
+
 ## [1.0.0] - 2026-12-08
 
 First release of this fork as an npm package

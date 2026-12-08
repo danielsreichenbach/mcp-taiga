@@ -34,7 +34,7 @@
     "email": "danielsreichenbach@tuta.com"
   },
   "license": "ISC",
-  "description": "Full-featured MCP server for Taiga project management with advanced sprint and issue tracking. Based on mcpTAIGA by adriapedralbes, enhanced with substantial modifications. Developed collaboratively with Claude Code (AI-assisted development).",
+  "description": "Full-featured MCP server for Taiga project management with advanced sprint and issue tracking. Fork of taigaMcpServer by greddy7574, inspired by mcpTAIGA by adriapedralbes, enhanced with substantial modifications. Developed collaboratively with Claude Code (AI-assisted development).",
   "homepage": "https://github.com/danielsreichenbach/mcp-taiga",
   "repository": {
     "type": "git",
@@ -71,7 +71,7 @@
     }
   ],
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.8.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
     "axios": "^1.8.4",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

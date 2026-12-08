@@ -5,7 +5,7 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { registerAllTools } from '../src/tools/index.js';
+import { registerAllTools, getAllTools } from '../src/tools/index.js';
 import { SERVER_INFO } from '../src/constants.js';
 
 async function quickTest() {
@@ -23,6 +23,11 @@ async function quickTest() {
     // Test 2: Tool Registration
     console.log('📝 Test 2: Registering tools...');
     registerAllTools(server);
+    const toolCount = getAllTools().length;
+    if (toolCount !== 76) {
+      throw new Error(`Expected 76 tools in the registry, found ${toolCount}`);
+    }
+    console.log(`   Registered ${toolCount} tools`);
     console.log('✅ Tools registered successfully');
 
     // Test 3: Check internal state

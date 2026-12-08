@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `quickTest.js` now asserts the 76-tool registry count that
+  `test/README.md` documents.
+
+### Changed
+
+- Declared `@modelcontextprotocol/sdk` as `^1.30.0` in `package.json`.
+  The lockfile already resolved 1.30.0; the old `^1.8.0` range allowed
+  any 1.x version.
+- Corrected the package description. The fork base is `taigaMcpServer`
+  by greddy7574; `mcpTAIGA` by adriapedralbes is the original
+  inspiration.
+
 ### Fixed
 
 - Documentation accuracy after a fact check against the source:

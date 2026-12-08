@@ -20,7 +20,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          # Node 18 lacks the global crypto that jose (HTTP/OIDC mode)
+          # and the test suite require; use the oldest active LTS.
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies

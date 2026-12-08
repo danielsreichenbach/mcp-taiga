@@ -65,7 +65,7 @@ For OIDC in stdio mode, step 2 has two parts:
 
 ## Install
 
-Node.js 18 or newer is required. The MCP SDK requires Node.js 18.
+Node.js 22 or newer is required.
 
 ### Run from source (git)
 
@@ -391,7 +391,7 @@ WantedBy=default.target
 system:
 
 - The first path is the Node.js binary. This example uses the Node.js 24
-  installation managed by mise. Any Node.js 18 or newer binary works.
+  installation managed by mise. Any Node.js 22 or newer binary works.
 - The second path is the repository checkout that contains `src/index.js`.
 
 **3. Enable and start the service.**
@@ -796,13 +796,6 @@ a short prefix.
 
 ```bash
 node --env-file=.env -e "import('./src/taigaAuth.js').then(async (m) => { const t = await m.getAuthToken(); console.log(m.describeAuthMode(), t.slice(0, 24) + '...'); })"
-```
-
-Node.js 18 does not support `--env-file`. Use this form instead:
-
-```bash
-set -a; . ./.env; set +a
-node -e "import('./src/taigaAuth.js').then(async (m) => { const t = await m.getAuthToken(); console.log(m.describeAuthMode(), t.slice(0, 24) + '...'); })"
 ```
 
 ### Check through the MCP client

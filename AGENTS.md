@@ -39,7 +39,7 @@ npm run test:pagination    # pagination tests
 npm run test:full          # MCP protocol + integration suites
 ```
 
-There is no build step. Node.js 18 or newer is required. The local toolchain
+There is no build step. Node.js 22 or newer is required. The local toolchain
 uses [mise](https://mise.jdx.dev) (see `.mise.toml`).
 
 ## Architecture

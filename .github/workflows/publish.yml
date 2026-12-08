@@ -12,7 +12,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: Test
+    name: Test (Node ${{ matrix.node-version }})
+    strategy:
+      matrix:
+        node-version: ['22', '24']
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -20,9 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          # Node 18 lacks the global crypto that jose (HTTP/OIDC mode)
-          # and the test suite require; use the oldest active LTS.
-          node-version: '22'
+          node-version: ${{ matrix.node-version }}
           cache: 'npm'
 
       - name: Install dependencies

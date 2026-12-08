@@ -1,7 +1,7 @@
 # Dockerfile for Taiga MCP Server
 # Multi-stage build for optimized production image
 
-FROM node:20-alpine AS base
+FROM node:24-alpine AS base
 WORKDIR /app
 RUN apk add --no-cache dumb-init
 

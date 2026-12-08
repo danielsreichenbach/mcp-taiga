@@ -66,7 +66,7 @@ HTTP transport, the OIDC integration, and 30 new tools. See
 
 ## Requirements
 
-- Node.js 18 or newer. The MCP SDK requires Node.js 18.
+- Node.js 22 or newer. HTTP/OIDC mode requires the global WebCrypto API.
 - A Taiga account with API access.
 - For OIDC: a Keycloak realm and the `taiga-contrib-openid-auth` plugin on the
   Taiga backend.

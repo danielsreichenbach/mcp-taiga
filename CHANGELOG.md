@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** raised the Node.js requirement to 22. HTTP/OIDC mode uses
+  `jose`, which needs the global WebCrypto API; Node.js 18 lacks it.
+  The previous `>=18` engines claim only held for stdio mode.
+- Docker image based on `node:24-alpine` (was `node:20-alpine`).
+- CI test matrix runs Node.js 22 and 24; publishing runs on Node.js 24.
+- `.mise.toml` pins Node.js 24 for local development.
+
 ## [1.0.1] - 2026-12-08
 
 ### Changed

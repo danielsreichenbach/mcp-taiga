@@ -17,7 +17,7 @@ canonical documentation now lives in the repository root.
 
 ## Quick start
 
-1. Install Node.js 18 or newer.
+1. Install Node.js 22 or newer.
 2. Clone the repository and run `npm ci`.
 3. Copy `.env.example` to `.env` and set your Taiga values.
 4. Choose a transport and an authentication mode. README.md documents every

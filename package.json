@@ -41,7 +41,7 @@
     "url": "https://github.com/danielsreichenbach/mcp-taiga"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "files": [
     "src",

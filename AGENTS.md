@@ -134,6 +134,29 @@ OpenCode connects as a remote server with a pre-registered OAuth client:
 docs/AUTHENTICATION.md documents the full setup, including the unit file, the
 environment file, the Keycloak configuration, and troubleshooting.
 
+## Release process
+
+Releases are published from version tags. The `publish.yml` workflow
+tests the tagged commit, publishes the package to npm with OIDC
+trusted publishing, and then creates a GitHub Release with `gh`. The
+release notes come from the matching `CHANGELOG.md` section.
+
+To cut a release:
+
+1. Move the `[Unreleased]` entries into a new version section in
+   `CHANGELOG.md`. Bump `version` in `package.json`.
+2. Commit the changes, then create an annotated tag `v<version>`.
+3. Push `main` and the tag: `git push origin main --follow-tags`.
+4. Verify with `npm view @danielsreichenbach/mcp-taiga version` and
+   `gh release view v<version>`.
+
+The tag version must match the `package.json` version; the workflow
+enforces this. Tags on this repository belong to this project only;
+do not push upstream release tags here.
+
+Manual fallback for the release step: `gh release create v<version>
+--title v<version> --notes-file <changelog-section-file>`.
+
 ## Development conventions
 
 - ES modules only. Imports must include the `.js` extension.

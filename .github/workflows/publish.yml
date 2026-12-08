@@ -1,174 +1,68 @@
-name: 🚀 Publish to NPM & GitHub Packages
+name: Publish to npm
 
 on:
   push:
     tags:
-      - 'v*'  # 触发条件：推送任何以 v 开头的标签
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    name: 🧪 Run Tests
-    
+    name: Test
     steps:
-      - name: 📥 Checkout code
+      - name: Checkout code
         uses: actions/checkout@v4
-        
-      - name: 📦 Setup Node.js
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '18'
           cache: 'npm'
-          
-      - name: 📋 Install dependencies
+
+      - name: Install dependencies
         run: npm ci
-        
-      - name: 🧪 Run unit tests
-        run: npm run test:unit
-        
-      - name: ⚡ Run quick tests  
-        run: npm run test:quick
+
+      - name: Run tests
+        run: npm test
 
   publish:
     needs: test
     runs-on: ubuntu-latest
-    name: 📦 Publish to NPM
+    name: Publish to npm
     permissions:
       contents: read
-      packages: read
-    
+      id-token: write # OIDC token for trusted publishing
     steps:
-      - name: 📥 Checkout code
+      - name: Checkout code
         uses: actions/checkout@v4
-        
-      - name: 📦 Setup Node.js
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          # Trusted publishing requires Node >= 22.14 and npm >= 11.5.1
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
-          
-      - name: 📋 Install dependencies
-        run: npm ci
-        
-      - name: 🏷️ Extract version from tag
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-        
-      - name: 🚀 Publish to NPM
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          
+          # No caching in release builds (npm docs recommendation)
+          package-manager-cache: false
 
-  publish-gpr:
-    needs: test
-    runs-on: ubuntu-latest
-    name: 📦 Publish to GitHub Packages
-    permissions:
-      contents: read
-      packages: write
-    
-    steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v4
-        
-      - name: 📦 Setup Node.js for GPR
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18'
-          registry-url: 'https://npm.pkg.github.com'
-          scope: '@greddy7574'
-          cache: 'npm'
-          
-      - name: 📋 Install dependencies
+      - name: Install dependencies
         run: npm ci
-        
-      - name: 🏷️ Extract version from tag
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-        
-      - name: 📝 Create scoped package.json for GPR
-        run: |
-          jq '.name = "@greddy7574/taiga-mcp-server"' package.json > package-gpr.json
-          mv package-gpr.json package.json
-        
-      - name: 📝 Create .npmrc for GitHub Packages
-        run: echo "@greddy7574:registry=https://npm.pkg.github.com" > .npmrc
-        
-      - name: 🚀 Publish to GitHub Packages
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  create-release:
-    needs: [publish, publish-gpr]
-    runs-on: ubuntu-latest
-    name: 🎉 Create GitHub Release
-    permissions:
-      contents: write
-      pull-requests: read
-    
-    steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-        
-      - name: 🏷️ Extract version from tag
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-        
-      - name: 📝 Generate Release Notes
-        id: release_notes
+      - name: Verify tag matches package.json version
+        if: github.ref_type == 'tag'
         run: |
-          echo "RELEASE_NOTES<<EOF" >> $GITHUB_OUTPUT
-          echo "## 🚀 Release v${{ steps.get_version.outputs.VERSION }}" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "### 📦 Package Installation" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "**NPM Registry:**" >> $GITHUB_OUTPUT
-          echo "\`\`\`bash" >> $GITHUB_OUTPUT
-          echo "npm install taiga-mcp-server@${{ steps.get_version.outputs.VERSION }}" >> $GITHUB_OUTPUT
-          echo "npx taiga-mcp-server" >> $GITHUB_OUTPUT
-          echo "\`\`\`" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "**GitHub Package Registry:**" >> $GITHUB_OUTPUT
-          echo "\`\`\`bash" >> $GITHUB_OUTPUT
-          echo "npm install @greddy7574/taiga-mcp-server@${{ steps.get_version.outputs.VERSION }}" >> $GITHUB_OUTPUT
-          echo "npx @greddy7574/taiga-mcp-server" >> $GITHUB_OUTPUT
-          echo "\`\`\`" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "### 📋 What's Changed" >> $GITHUB_OUTPUT
-          git log --pretty=format:"- %s" $(git describe --tags --abbrev=0 HEAD~1)..HEAD >> $GITHUB_OUTPUT || echo "- Initial release" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "### ✨ Core Features" >> $GITHUB_OUTPUT
-          echo "- 13 MCP tools across 6 functional categories" >> $GITHUB_OUTPUT
-          echo "- Complete Sprint and Issue management" >> $GITHUB_OUTPUT
-          echo "- Modular ES6 architecture" >> $GITHUB_OUTPUT
-          echo "- Professional testing framework" >> $GITHUB_OUTPUT
-          echo "- Automated dual registry publishing" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "### 🛠️ Technical Stack" >> $GITHUB_OUTPUT
-          echo "- Node.js ES modules" >> $GITHUB_OUTPUT
-          echo "- MCP protocol over stdio" >> $GITHUB_OUTPUT
-          echo "- GitHub Actions automation" >> $GITHUB_OUTPUT
-          echo "- NPM + GitHub Package Registry" >> $GITHUB_OUTPUT
-          echo "- Comprehensive test coverage" >> $GITHUB_OUTPUT
-          echo "- AI-assisted development" >> $GITHUB_OUTPUT
-          echo "" >> $GITHUB_OUTPUT
-          echo "---" >> $GITHUB_OUTPUT
-          echo "**Created by:** Greddy (greddy7574@gmail.com)" >> $GITHUB_OUTPUT
-          echo "**AI Development Partner:** Claude Code" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-        
-      - name: 🎉 Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          tag_name: ${{ github.ref }}
-          name: Release v${{ steps.get_version.outputs.VERSION }}
-          body: ${{ steps.release_notes.outputs.RELEASE_NOTES }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag v${TAG_VERSION} does not match package.json version ${PKG_VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Publish
+        # Authentication via OIDC trusted publisher; provenance is
+        # generated automatically. No token needed.
+        run: npm publish

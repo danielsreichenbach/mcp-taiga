@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Both actions run on the Node.js 24 runtime, which removes the
   Node.js 20 deprecation warnings from the publish workflow. OIDC
   trusted publishing is unaffected.
+- CI: hardened the publish workflow until `jactionlint` reported no
+  findings. Pinned both actions to full commit SHAs with version
+  comments. Added `timeout-minutes` to every job. Added a
+  `concurrency` guard that never cancels a running release and keeps
+  every tag push queued.
 
 ## [2.0.1] - 2026-12-08
 

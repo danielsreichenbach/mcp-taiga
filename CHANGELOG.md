@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Documentation accuracy after a fact check against the source:
+  - AGENTS.md: the default HTTP port is 3000, not 8766. The systemd
+    deployment sets 8766 through `MCP_HTTP_PORT`.
+  - AGENTS.md and README.md: the `npm test` description now includes
+    `loggerTest.js`.
+  - AGENTS.md: added `src/logger.js` to the architecture tree and
+    `loggerTest.js` to the test list.
+  - README.md: fixed a broken link in the documentation table.
+
 ## [2.0.0] - 2026-12-08
 
 ### Changed

@@ -600,7 +600,7 @@ REST API that this server calls.
 
 | Document | Content |
 |----------|---------|
-| docs/AUTHENTICATION.md(docs/AUTHENTICATION.md) | Install, all authentication modes, Keycloak setup, systemd service, client configs, troubleshooting |
+| [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) | Install, all authentication modes, Keycloak setup, systemd service, client configs, troubleshooting |
 | [CHANGELOG.md](CHANGELOG.md) | Release history and unreleased changes |
 | [test/README.md](test/README.md) | Test suites and how to run them |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding agents |
@@ -614,7 +614,7 @@ the current reference.
 ## Development
 
 ```bash
-npm test              # unit, quick, HTTP auth, query parser, assignee rendering
+npm test              # unit, quick, HTTP auth, query parser, assignee rendering, logging
 npm run test:unit     # unit tests only
 npm run test:http     # offline HTTP and OAuth test
 npm run test:full     # MCP protocol + integration suites

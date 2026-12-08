@@ -20,7 +20,7 @@ Two transports are supported:
 - **stdio** (default): the MCP client starts `src/index.js` as a child
   process. Credentials come from the environment.
 - **Streamable HTTP** (`MCP_TRANSPORT=http`): the server listens on
-  `http://127.0.0.1:8766/mcp` by default and acts as an OAuth 2.1 resource
+  `http://127.0.0.1:3000/mcp` by default and acts as an OAuth 2.1 resource
   server. Keycloak authenticates the client. The server exchanges each user's
   Keycloak token for a Taiga token.
 
@@ -29,7 +29,7 @@ Two transports are supported:
 ```bash
 npm start                  # start stdio server
 npm run start:http         # start HTTP server
-npm test                   # unit + quick + HTTP auth + query parser + assignee rendering
+npm test                   # unit + quick + HTTP auth + query parser + assignee rendering + logging
 npm run test:unit          # unit tests only
 npm run test:quick         # quick functionality tests
 npm run test:http          # offline HTTP and OAuth test (mock issuer)
@@ -56,6 +56,7 @@ src/
 ├── taigaAuth.js      # stdio auth: normal, oidc, oidc-token, token modes
 ├── taigaService.js   # Taiga API client (axios), per-user auth in HTTP mode
 ├── pagination.js     # fetchAllPaginated() for Taiga header-based pagination
+├── logger.js         # leveled logging (LOG_LEVEL) to stderr
 ├── query/            # advanced query parser, grammar, and executor
 ├── constants.js      # shared constants, messages, endpoints
 ├── utils.js          # resolveProjectId, formatters, response helpers
@@ -192,6 +193,7 @@ Tests live in `test/`. See `test/README.md` for the full layout.
   and a mock Taiga API.
 - `queryParserFixTest.js`: query parser regression tests.
 - `assigneeRenderFixTest.js`: assignee rendering regression tests.
+- `loggerTest.js`: leveled logging (`LOG_LEVEL`) tests.
 - `paginationTest.js`: pagination helpers.
 - `integration.js`: real Taiga API; needs `.env` credentials. Skipped without
   credentials.

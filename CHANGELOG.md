@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Normalized `repository.url` in `package.json` to the `git+https`
+  form. `npm publish` had been auto-correcting the value at publish
+  time.
+- CI: bumped `actions/checkout` to v7 and `actions/setup-node` to v7.
+  Both actions run on the Node.js 24 runtime, which removes the
+  Node.js 20 deprecation warnings from the publish workflow. OIDC
+  trusted publishing is unaffected.
+
 ## [2.0.1] - 2026-12-08
 
 ### Added

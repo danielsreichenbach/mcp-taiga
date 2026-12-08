@@ -38,7 +38,7 @@
   "homepage": "https://github.com/danielsreichenbach/mcp-taiga",
   "repository": {
     "type": "git",
-    "url": "https://github.com/danielsreichenbach/mcp-taiga"
+    "url": "git+https://github.com/danielsreichenbach/mcp-taiga.git"
   },
   "engines": {
     "node": ">=22"

@@ -6,7 +6,7 @@
 
 import { TaigaService } from '../src/taigaService.js';
 import { API_ENDPOINTS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../src/constants.js';
-import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId } from '../src/utils.js';
+import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId, resolveIssue, resolveIssueOrUserStory } from '../src/utils.js';
 import {
   decodeJwtExpiry,
   getAuthMode,
@@ -235,6 +235,60 @@ class UnitTestRunner {
       } finally {
         TaigaService.prototype.getProjectBySlug = originalSlug;
         TaigaService.prototype.getProjectByName = originalName;
+      }
+    });
+
+    // Test issue/user story resolution (separate ref spaces, issues tried first)
+    await this.test('Issue or user story resolution', async () => {
+      const proto = TaigaService.prototype;
+      const originals = {
+        getProjectBySlug: proto.getProjectBySlug,
+        getIssueByRef: proto.getIssueByRef,
+        getUserStoryByRef: proto.getUserStoryByRef,
+        getIssue: proto.getIssue,
+        getUserStory: proto.getUserStory
+      };
+
+      try {
+        TaigaService.prototype.getProjectBySlug = async () => ({ id: 122 });
+        TaigaService.prototype.getIssueByRef = async () => {
+          throw new Error('404');
+        };
+        TaigaService.prototype.getUserStoryByRef = async (ref, projectId) => {
+          this.assert(projectId === 122, 'Project ID should be passed to the user story lookup');
+          return { id: 1442, ref: Number(ref), project: 122 };
+        };
+
+        // #ref falls back to the user stories endpoint
+        const byRef = await resolveIssueOrUserStory('#1633', 'example-project');
+        this.assert(byRef.kind === 'userStory', 'User story ref should resolve via the user stories endpoint');
+        this.assert(byRef.object.id === 1442, 'Resolved object should be the user story');
+
+        // resolveIssue keeps returning the plain object
+        const plain = await resolveIssue('#1633', 'example-project');
+        this.assert(plain.id === 1442, 'resolveIssue should return the resolved object');
+
+        // Issue refs still resolve first, via the issues endpoint
+        TaigaService.prototype.getIssueByRef = async () => ({ id: 2016, ref: 1631, project: 122 });
+        const issueFirst = await resolveIssueOrUserStory('#1631', 'example-project');
+        this.assert(issueFirst.kind === 'issue', 'Issue ref should resolve via the issues endpoint');
+
+        // Unknown refs report both lookup attempts
+        TaigaService.prototype.getIssueByRef = async () => {
+          throw new Error('404');
+        };
+        TaigaService.prototype.getUserStoryByRef = async () => {
+          throw new Error('404');
+        };
+        let error = '';
+        try {
+          await resolveIssueOrUserStory('#999999', 'example-project');
+        } catch (e) {
+          error = e.message;
+        }
+        this.assert(error.includes('Issue or user story not found'), 'Unknown refs should report a clear error');
+      } finally {
+        Object.assign(proto, originals);
       }
     });
 

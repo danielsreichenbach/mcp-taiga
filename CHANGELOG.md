@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Issue tools now resolve user story references and IDs. Taiga serves
+  issues and user stories on separate endpoints (`/issues` versus
+  `/userstories`) with separate reference number spaces, so
+  `getIssue`, `updateIssueStatus`, `addIssueToSprint`, `assignIssue`,
+  `editIssue`, and `deleteIssue` failed with 404 for user story refs.
+  Mutations route through the endpoint that matches the resolved kind.
+
 ### Changed
 
 - Normalized `repository.url` in `package.json` to the `git+https`

@@ -459,13 +459,13 @@ REST API that this server calls.
 | Tool | Description |
 |------|-------------|
 | `listIssues` | List issues with sprint info |
-| `getIssue` | Get detailed issue information |
+| `getIssue` | Get detailed issue or user story information |
 | `createIssue` | Create issues with priorities/types |
 | `editIssue` | Update subject, description, tags, or assignee |
-| `updateIssueStatus` | Update issue status (e.g., "In Progress", "Done") |
-| `addIssueToSprint` | Assign issues to sprints or remove from sprints |
-| `assignIssue` | Assign issues to team members or unassign |
-| `deleteIssue` | Permanently delete an issue |
+| `updateIssueStatus` | Update issue or user story status (e.g., "In Progress", "Done") |
+| `addIssueToSprint` | Assign issues or user stories to sprints or remove from sprints |
+| `assignIssue` | Assign issues or user stories to team members or unassign |
+| `deleteIssue` | Permanently delete an issue or user story |
 | `listIssueStatuses` | List issue statuses with their IDs |
 | `listIssueTypes` | List issue types (bug, task, enhancement) with their IDs |
 | `listIssuePriorities` | List issue priorities with their IDs |

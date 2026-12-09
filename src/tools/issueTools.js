@@ -7,7 +7,7 @@ import { TaigaService } from '../taigaService.js';
 import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES, STATUS_LABELS } from '../constants.js';
 import { 
   resolveProjectId,
-  resolveIssue,
+  resolveIssueOrUserStory,
   findIdByName,
   formatIssueList,
   formatDateTime,
@@ -21,6 +21,17 @@ import {
 } from '../utils.js';
 
 const taigaService = new TaigaService();
+
+/**
+ * Update an issue or user story through the endpoint that matches its kind.
+ * Taiga serves both types on separate endpoints with separate ID spaces.
+ */
+async function updateWorkItem(kind, id, updateData) {
+  if (kind === 'userStory') {
+    return taigaService.updateUserStory(id, updateData);
+  }
+  return taigaService.updateIssue(id, updateData);
+}
 
 /**
  * Tool to list issues in a project
@@ -58,16 +69,19 @@ export const updateIssueStatusTool = {
   name: 'updateIssueStatus',
   description: 'Change the status of an issue by status name (e.g. "New", "In progress", "Closed"). Use listIssueStatuses to see the valid names for the project.',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     status: z.string().describe('Name of the target status (e.g., "In Progress", "Done")'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
   },
   handler: async ({ issueIdentifier, status, projectIdentifier }) => {
     try {
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
       const projectId = issue.project; // Get project ID from the resolved issue
 
-      const statuses = await taigaService.getIssueStatuses(projectId);
+      // User stories have their own status set (New, Ready, In progress, Done)
+      const statuses = kind === 'userStory'
+        ? await taigaService.getUserStoryStatuses(projectId)
+        : await taigaService.getIssueStatuses(projectId);
       const statusId = findIdByName(statuses, status);
 
       if (!statusId) {
@@ -78,7 +92,7 @@ export const updateIssueStatusTool = {
       }
 
       const meta = await getIssueMetadataMaps(projectId);
-      const updatedIssue = await taigaService.updateIssue(issue.id, { status: statusId });
+      const updatedIssue = await updateWorkItem(kind, issue.id, { status: statusId });
       const names = issueDisplayNames(updatedIssue, meta);
 
       const successMessage = `Successfully updated status for issue #${updatedIssue.ref} to "${names.status}".
@@ -104,12 +118,12 @@ export const getIssueTool = {
   name: 'getIssue',
   description: 'Get full details of one issue: status, priority, severity, type, sprint, assignee, description, and tags. Accepts the global issue ID or "#ref" (with projectIdentifier).',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
   },
   handler: async ({ issueIdentifier, projectIdentifier }) => {
     try {
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const { object: issue } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
       const meta = await getIssueMetadataMaps(issue.project);
       const names = issueDisplayNames(issue, meta);
 
@@ -222,14 +236,14 @@ export const addIssueToSprintTool = {
   name: 'addIssueToSprint',
   description: 'Move an issue into a sprint (milestone), or remove it from its sprint. sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take the issue out of its sprint.',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     sprintIdentifier: z.string().describe('Sprint name or ID (or "remove"/"none" to remove from sprint)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
   },
   handler: async ({ issueIdentifier, sprintIdentifier, projectIdentifier }) => {
     try {
       // Resolve the issue first
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
       
       let milestoneId = null;
       let sprintName = null;
@@ -285,7 +299,7 @@ export const addIssueToSprintTool = {
         milestone: milestoneId
       };
       
-      const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
+      const updatedIssue = await updateWorkItem(kind, issue.id, updateData);
       
       // PATCH responses carry the milestone ID only; use the resolved name.
       const sprintDetails = `${SUCCESS_MESSAGES.ISSUE_CREATED.replace('created', 'sprint assignment updated')}
@@ -308,14 +322,14 @@ export const assignIssueTool = {
   name: 'assignIssue',
   description: 'Assign an issue to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). Use listProjectMembers to see valid assignees.',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     assignee: z.string().describe('Username or user ID to assign the issue to (or "unassign" to remove assignment)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
   },
   handler: async ({ issueIdentifier, assignee, projectIdentifier }) => {
     try {
       // Resolve the issue first
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
       
       let assignedToId = null;
       
@@ -358,7 +372,7 @@ export const assignIssueTool = {
         assigned_to: assignedToId
       };
       
-      const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
+      const updatedIssue = await updateWorkItem(kind, issue.id, updateData);
       
       const assignmentDetails = `${SUCCESS_MESSAGES.ISSUE_CREATED.replace('created', 'assignment updated')}
 
@@ -383,7 +397,7 @@ export const editIssueTool = {
   name: 'editIssue',
   description: 'Update an issue\'s subject, description, tags, or assignee. Only provided fields are changed. tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
     tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
@@ -393,7 +407,7 @@ export const editIssueTool = {
 
   handler: async ({ issueIdentifier, subject, description, tags, assignee, projectIdentifier }) => {
     try {
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
 
       const updateData = {};
       if (subject !== undefined) updateData.subject = subject;
@@ -438,7 +452,7 @@ export const editIssueTool = {
       }
 
       const meta = await getIssueMetadataMaps(issue.project);
-      const updatedIssue = await taigaService.updateIssue(issue.id, updateData);
+      const updatedIssue = await updateWorkItem(kind, issue.id, updateData);
       const names = issueDisplayNames(updatedIssue, meta);
 
       const updateDetails = `Issue updated successfully
@@ -463,14 +477,18 @@ export const deleteIssueTool = {
   name: 'deleteIssue',
   description: 'Permanently delete an issue. This action cannot be undone.',
   schema: {
-    issueIdentifier: z.string().describe('Issue ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
   },
 
   handler: async ({ issueIdentifier, projectIdentifier }) => {
     try {
-      const issue = await resolveIssue(issueIdentifier, projectIdentifier);
-      await taigaService.deleteIssue(issue.id);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      if (kind === 'userStory') {
+        await taigaService.deleteUserStory(issue.id);
+      } else {
+        await taigaService.deleteIssue(issue.id);
+      }
 
       return createSuccessResponse(`Issue deleted successfully
 

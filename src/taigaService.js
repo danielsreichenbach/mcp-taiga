@@ -175,6 +175,25 @@ export class TaigaService {
   }
 
   /**
+   * Get a user story by its reference number
+   * @param {string} ref - User story reference number
+   * @param {string} projectId - Project ID
+   * @returns {Promise<Object>} - User story details
+   */
+  async getUserStoryByRef(ref, projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.USER_STORIES}/by_ref`, {
+        params: { ref, project: projectId }
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`Failed to get user story by ref ${ref}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get user story by reference from Taiga');
+    }
+  }
+
+  /**
    * Create a new user story in a project
    * @param {Object} userStoryData - User story data
    * @param {string} userStoryData.project - Project ID

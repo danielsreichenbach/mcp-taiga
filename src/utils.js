@@ -38,58 +38,111 @@ export async function resolveProjectId(projectIdentifier) {
 }
 
 /**
- * Resolve issue identifier to issue object
- * @param {string} issueIdentifier - Issue ID or reference (#123)
+ * Resolve an issue identifier to a Taiga work item.
+ * Taiga serves issues and user stories on separate endpoints with separate
+ * reference number spaces, so lookups try issues first, then user stories.
+ * @param {string} issueIdentifier - Issue/user story ID or reference (#123)
  * @param {string} [projectIdentifier] - Project ID or slug (required for reference)
- * @returns {Promise<Object>} - Issue object
+ * @returns {Promise<{ object: Object, kind: 'issue' | 'userStory' }>} - Resolved object and its kind
  */
-export async function resolveIssue(issueIdentifier, projectIdentifier) {
+export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier) {
   // Handle #-prefixed reference numbers
   if (issueIdentifier.startsWith('#')) {
     if (!projectIdentifier) {
       throw new Error('Project identifier is required when using issue reference number');
     }
-    
+
     const projectId = await resolveProjectId(projectIdentifier);
     const ref = issueIdentifier.substring(1);
-    return await taigaService.getIssueByRef(ref, projectId);
+
+    try {
+      return { object: await taigaService.getIssueByRef(ref, projectId), kind: 'issue' };
+    } catch (issueError) {
+      try {
+        return { object: await taigaService.getUserStoryByRef(ref, projectId), kind: 'userStory' };
+      } catch (userStoryError) {
+        throw new Error(
+          `Issue or user story not found by reference number "#${ref}" in project. ` +
+          `Original errors: issue ref lookup: ${issueError.message}, user story ref lookup: ${userStoryError.message}`
+        );
+      }
+    }
   }
-  
-  // For pure numbers: ambiguous between global issue ID and per-project ref.
+
+  // For pure numbers: ambiguous between global ID and per-project ref.
   // When a project is given, prefer the ref lookup: bare numbers copied from
   // the Taiga UI are almost always refs. A global ID fallback is only valid
-  // when the issue belongs to the given project, otherwise the lookup would
-  // silently return an unrelated issue from another project.
+  // when the object belongs to the given project, otherwise the lookup would
+  // silently return an unrelated object from another project.
   if (/^\d+$/.test(issueIdentifier)) {
     if (projectIdentifier) {
       const projectId = await resolveProjectId(projectIdentifier);
-      try {
-        return await taigaService.getIssueByRef(issueIdentifier, projectId);
-      } catch (refError) {
+      const errors = [];
+
+      // Ref lookups first: issues and user stories have separate ref spaces.
+      for (const [kind, lookup] of [
+        ['issue', ref => taigaService.getIssueByRef(ref, projectId)],
+        ['userStory', ref => taigaService.getUserStoryByRef(ref, projectId)]
+      ]) {
         try {
-          const issue = await taigaService.getIssue(issueIdentifier);
-          if (issue.project !== projectId) {
-            throw new Error(
-              `Issue ID ${issueIdentifier} belongs to project #${issue.project}, not to the requested project #${projectId}`
-            );
-          }
-          return issue;
+          return { object: await lookup(issueIdentifier), kind };
         } catch (error) {
-          throw new Error(`Issue not found by reference number "#${issueIdentifier}" in project or by ID "${issueIdentifier}". Original errors: Ref lookup: ${refError.message}, ID lookup: ${error.message}`);
+          errors.push(`${kind} ref lookup: ${error.message}`);
         }
       }
+
+      // Global ID fallback
+      for (const [kind, label, lookup] of [
+        ['issue', 'Issue', id => taigaService.getIssue(id)],
+        ['userStory', 'User story', id => taigaService.getUserStory(id)]
+      ]) {
+        try {
+          const object = await lookup(issueIdentifier);
+          if (object.project !== projectId) {
+            throw new Error(
+              `${label} ID ${issueIdentifier} belongs to project #${object.project}, not to the requested project #${projectId}`
+            );
+          }
+          return { object, kind };
+        } catch (error) {
+          errors.push(`${kind} ID lookup: ${error.message}`);
+        }
+      }
+
+      throw new Error(
+        `Issue or user story not found by reference number "#${issueIdentifier}" in project or by ID "${issueIdentifier}". Original errors: ${errors.join(', ')}`
+      );
     }
 
-    // No project identifier available, can only try ID
+    // No project identifier available, can only try IDs
     try {
-      return await taigaService.getIssue(issueIdentifier);
-    } catch (error) {
-      throw new Error(`Issue ID "${issueIdentifier}" not found. If this is a reference number, please provide projectIdentifier or use "#${issueIdentifier}" format.`);
+      return { object: await taigaService.getIssue(issueIdentifier), kind: 'issue' };
+    } catch (issueError) {
+      try {
+        return { object: await taigaService.getUserStory(issueIdentifier), kind: 'userStory' };
+      } catch (userStoryError) {
+        throw new Error(
+          `Issue ID "${issueIdentifier}" not found. If this is a reference number, please provide projectIdentifier or use "#${issueIdentifier}" format. ` +
+          `Original errors: issue ID lookup: ${issueError.message}, user story ID lookup: ${userStoryError.message}`
+        );
+      }
     }
   }
-  
-  // For non-numeric strings, treat as direct ID
-  return await taigaService.getIssue(issueIdentifier);
+
+  // For non-numeric strings, treat as direct issue ID
+  return { object: await taigaService.getIssue(issueIdentifier), kind: 'issue' };
+}
+
+/**
+ * Resolve issue identifier to issue object. User story references and IDs
+ * resolve as well; use resolveIssueOrUserStory when the kind matters.
+ * @param {string} issueIdentifier - Issue/user story ID or reference (#123)
+ * @param {string} [projectIdentifier] - Project ID or slug (required for reference)
+ * @returns {Promise<Object>} - Resolved issue or user story object
+ */
+export async function resolveIssue(issueIdentifier, projectIdentifier) {
+  const { object } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+  return object;
 }
 
 /**

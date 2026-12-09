@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `deleteComment` resolve the item through the same path, so all
   four tools share one contract. Tool descriptions now state this
   behaviour. Added `commentResolveFixTest.js`.
+- Issue tools no longer mix the ref and global ID number spaces.
+  `resolveIssueOrUserStory` preferred refs and silently fell back to
+  global IDs, and the tool descriptions promised "the global ID or
+  #ref" while bare numbers always resolved as refs. Bare numbers now
+  mean refs by default and `idType: "id"` addresses the global ID
+  space; exactly one space is queried per call. A missing ref now
+  fails with a hint instead of silently resolving an unrelated work
+  item. `getIssue`, `updateIssueStatus`, `addIssueToSprint`,
+  `assignIssue`, `editIssue`, and `deleteIssue` gained the `idType`
+  parameter and honest descriptions. Added `issueResolveFixTest.js`.
 - Issue tools now resolve user story references and IDs. Taiga serves
   issues and user stories on separate endpoints (`/issues` versus
   `/userstories`), and a ref can belong to either type, so

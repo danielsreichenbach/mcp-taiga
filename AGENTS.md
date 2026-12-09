@@ -29,7 +29,7 @@ Two transports are supported:
 ```bash
 npm start                  # start stdio server
 npm run start:http         # start HTTP server
-npm test                   # unit + quick + HTTP auth + query parser + assignee rendering + comment resolution + logging
+npm test                   # unit + quick + HTTP auth + query parser + assignee rendering + comment resolution + issue resolution + logging
 npm run test:unit          # unit tests only
 npm run test:quick         # quick functionality tests
 npm run test:http          # offline HTTP and OAuth test (mock issuer)

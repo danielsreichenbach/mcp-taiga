@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `loggerTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -81,6 +81,19 @@ Regression tests for issue number resolution in the comment tools
 - Missing-ref errors point to `idType: "id"`
 - User stories and tasks use the global ID directly
 - Tool descriptions and schemas stay in sync with the resolution rules
+
+### `issueResolveFixTest.js` — issue number resolution regressions
+
+Regression tests for `resolveIssueOrUserStory` in `src/utils.js` and the
+six issue tools that use it (`getIssue`, `updateIssueStatus`,
+`addIssueToSprint`, `assignIssue`, `editIssue`, `deleteIssue`).
+
+- Bare numbers resolve by ref; ID lookups never run for them
+- `idType: "id"` resolves the same number to the work item with that global ID
+- Global IDs from another project are rejected with the reason
+- Missing-ref errors suggest `idType: "id"`; there is no silent ID fallback
+- `#ref` always means ref, regardless of `idType`
+- User story refs still resolve with the correct kind
 
 ### `loggerTest.js` — leveled logging
 

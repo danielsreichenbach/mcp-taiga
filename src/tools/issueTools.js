@@ -38,7 +38,7 @@ async function updateWorkItem(kind, id, updateData) {
  */
 export const listIssuesTool = {
   name: 'listIssues',
-  description: 'List all issues of a project with their reference number, global ID, subject, status, priority, type, sprint, and assignee. Use the global ID or "#ref" with projectIdentifier for getIssue, updateIssueStatus, editIssue, and deleteIssue.',
+  description: 'List all issues of a project with their reference number, global ID, subject, status, priority, type, sprint, and assignee. Use the ref number (or "#ref") with projectIdentifier for getIssue, updateIssueStatus, editIssue, and deleteIssue; pass idType "id" to address an issue by its global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -67,15 +67,16 @@ export const listIssuesTool = {
  */
 export const updateIssueStatusTool = {
   name: 'updateIssueStatus',
-  description: 'Change the status of an issue or user story by status name (e.g. "New", "In progress", "Closed"). issueIdentifier is the global ID or "#ref" with projectIdentifier; use listIssueStatuses or listUserStoryStatuses for valid names.',
+  description: 'Change the status of an issue or user story by status name (e.g. "New", "In progress", "Closed"). issueIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. Use listIssueStatuses or listUserStoryStatuses for valid names.',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
     status: z.string().describe('Name of the target status (e.g., "In Progress", "Done")'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ issueIdentifier, status, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, status, projectIdentifier, idType }) => {
     try {
-      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
       const projectId = issue.project; // Get project ID from the resolved issue
 
       // User stories have their own status set (New, Ready, In progress, Done)
@@ -117,14 +118,15 @@ Issue Details:
  */
 export const getIssueTool = {
   name: 'getIssue',
-  description: 'Get full details of one issue: status, priority, severity, type, sprint, assignee, description, and tags. Accepts the global issue ID or "#ref" (with projectIdentifier).',
+  description: 'Get full details of one issue: status, priority, severity, type, sprint, assignee, description, and tags. Accepts the per-project ref number (default), "#ref", or a global ID with idType "id" (with projectIdentifier).',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ issueIdentifier, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, projectIdentifier, idType }) => {
     try {
-      const { object: issue } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
       const meta = await getIssueMetadataMaps(issue.project);
       const names = issueDisplayNames(issue, meta);
 
@@ -235,16 +237,17 @@ Project: ${getSafeValue(createdIssue.project_extra_info?.name)}`;
  */
 export const addIssueToSprintTool = {
   name: 'addIssueToSprint',
-  description: 'Move an issue or user story into a sprint (milestone), or remove it. issueIdentifier is the global ID or "#ref" with projectIdentifier; sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take it out of its sprint.',
+  description: 'Move an issue or user story into a sprint (milestone), or remove it. issueIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take it out of its sprint.',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
     sprintIdentifier: z.string().describe('Sprint name or ID (or "remove"/"none" to remove from sprint)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ issueIdentifier, sprintIdentifier, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, sprintIdentifier, projectIdentifier, idType }) => {
     try {
       // Resolve the issue first
-      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
       
       let milestoneId = null;
       let sprintName = null;
@@ -321,16 +324,17 @@ Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
  */
 export const assignIssueTool = {
   name: 'assignIssue',
-  description: 'Assign an issue or user story to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). issueIdentifier is the global ID or "#ref" with projectIdentifier; use listProjectMembers for valid assignees.',
+  description: 'Assign an issue or user story to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). issueIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. Use listProjectMembers for valid assignees.',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
     assignee: z.string().describe('Username or user ID to assign the issue to (or "unassign" to remove assignment)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ issueIdentifier, assignee, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, assignee, projectIdentifier, idType }) => {
     try {
       // Resolve the issue first
-      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
       
       let assignedToId = null;
       
@@ -396,19 +400,20 @@ Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
  */
 export const editIssueTool = {
   name: 'editIssue',
-  description: 'Update an issue or user story subject, description, tags, or assignee. issueIdentifier is the global ID or "#ref" with projectIdentifier. Only provided fields are changed; tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
+  description: 'Update an issue or user story subject, description, tags, or assignee. issueIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. Only provided fields are changed; tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
     tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
     assignee: z.string().optional().describe('Username, email, or user ID of the new assignee (or "unassign" to remove the assignee)'),
-    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID')
   },
 
-  handler: async ({ issueIdentifier, subject, description, tags, assignee, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, subject, description, tags, assignee, projectIdentifier, idType }) => {
     try {
-      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
 
       const updateData = {};
       if (subject !== undefined) updateData.subject = subject;
@@ -476,15 +481,16 @@ Tags: ${formatTags(updatedIssue.tags) || 'None'}`;
  */
 export const deleteIssueTool = {
   name: 'deleteIssue',
-  description: 'Permanently delete an issue or user story. This action cannot be undone. issueIdentifier is the global ID or "#ref" with projectIdentifier.',
+  description: 'Permanently delete an issue or user story. This action cannot be undone. issueIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID.',
   schema: {
-    issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
-    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
+    issueIdentifier: z.string().describe('Issue or user story ref number (default), "#ref", or global ID with idType "id" (e.g., "1516", "#1516")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads issueIdentifier as the per-project ref number, "id" reads it as the global ID')
   },
 
-  handler: async ({ issueIdentifier, projectIdentifier }) => {
+  handler: async ({ issueIdentifier, projectIdentifier, idType }) => {
     try {
-      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+      const { object: issue, kind } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
       if (kind === 'userStory') {
         await taigaService.deleteUserStory(issue.id);
       } else {

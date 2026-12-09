@@ -41,11 +41,19 @@ export async function resolveProjectId(projectIdentifier) {
  * Resolve an issue identifier to a Taiga work item.
  * Taiga serves issues and user stories on separate endpoints, but a ref can
  * belong to either type, so lookups try issues first, then user stories.
- * @param {string} issueIdentifier - Issue/user story ID or reference (#123)
- * @param {string} [projectIdentifier] - Project ID or slug (required for reference)
+ *
+ * Taiga addresses work items twice: a per-project ref (the #NNNN shown in
+ * the Taiga UI) and a global ID. The two number spaces interleave, so a
+ * bare number cannot reveal which one the caller means. Bare numbers
+ * therefore mean refs by default; pass idType "id" to address a work item
+ * by its global ID. Exactly one number space is queried per call, so a
+ * number can never silently resolve to an unrelated work item.
+ * @param {string} issueIdentifier - Issue/user story ref (bare or "#123"), or global ID with idType "id"
+ * @param {string} [projectIdentifier] - Project ID or slug (required for refs)
+ * @param {string} [idType] - "ref" (default) or "id" for bare numbers
  * @returns {Promise<{ object: Object, kind: 'issue' | 'userStory' }>} - Resolved object and its kind
  */
-export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier) {
+export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType = 'ref') {
   // Handle #-prefixed reference numbers
   if (issueIdentifier.startsWith('#')) {
     if (!projectIdentifier) {
@@ -69,17 +77,39 @@ export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier
     }
   }
 
-  // For pure numbers: ambiguous between global ID and per-project ref.
-  // When a project is given, prefer the ref lookup: bare numbers copied from
-  // the Taiga UI are almost always refs. A global ID fallback is only valid
-  // when the object belongs to the given project, otherwise the lookup would
-  // silently return an unrelated object from another project.
+  // For pure numbers: bare numbers mean refs (the Taiga UI shows refs);
+  // idType "id" selects the global ID space. Only one space is queried per
+  // call, so a number cannot silently resolve to an unrelated work item.
   if (/^\d+$/.test(issueIdentifier)) {
     if (projectIdentifier) {
       const projectId = await resolveProjectId(projectIdentifier);
       const errors = [];
 
-      // Ref lookups first: the ref names one work item, but not its type.
+      if (idType === 'id') {
+        // Explicit global ID lookup
+        for (const [kind, label, lookup] of [
+          ['issue', 'Issue', id => taigaService.getIssue(id)],
+          ['userStory', 'User story', id => taigaService.getUserStory(id)]
+        ]) {
+          try {
+            const object = await lookup(issueIdentifier);
+            if (object.project !== projectId) {
+              throw new Error(
+                `${label} ID ${issueIdentifier} belongs to project #${object.project}, not to the requested project #${projectId}`
+              );
+            }
+            return { object, kind };
+          } catch (error) {
+            errors.push(`${kind} ID lookup: ${error.message}`);
+          }
+        }
+
+        throw new Error(
+          `No issue or user story with global ID "${issueIdentifier}" in project ${projectIdentifier}. Original errors: ${errors.join(', ')}`
+        );
+      }
+
+      // Default: ref semantics. The ref names one work item, but not its type.
       for (const [kind, lookup] of [
         ['issue', ref => taigaService.getIssueByRef(ref, projectId)],
         ['userStory', ref => taigaService.getUserStoryByRef(ref, projectId)]
@@ -91,26 +121,9 @@ export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier
         }
       }
 
-      // Global ID fallback
-      for (const [kind, label, lookup] of [
-        ['issue', 'Issue', id => taigaService.getIssue(id)],
-        ['userStory', 'User story', id => taigaService.getUserStory(id)]
-      ]) {
-        try {
-          const object = await lookup(issueIdentifier);
-          if (object.project !== projectId) {
-            throw new Error(
-              `${label} ID ${issueIdentifier} belongs to project #${object.project}, not to the requested project #${projectId}`
-            );
-          }
-          return { object, kind };
-        } catch (error) {
-          errors.push(`${kind} ID lookup: ${error.message}`);
-        }
-      }
-
       throw new Error(
-        `Issue or user story not found by reference number "#${issueIdentifier}" in project or by ID "${issueIdentifier}". Original errors: ${errors.join(', ')}`
+        `Issue or user story not found by reference number "#${issueIdentifier}" in project ${projectIdentifier}. ` +
+        `If ${issueIdentifier} is a global ID, pass idType "id". Original errors: ${errors.join(', ')}`
       );
     }
 
@@ -136,12 +149,13 @@ export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier
 /**
  * Resolve issue identifier to issue object. User story references and IDs
  * resolve as well; use resolveIssueOrUserStory when the kind matters.
- * @param {string} issueIdentifier - Issue/user story ID or reference (#123)
- * @param {string} [projectIdentifier] - Project ID or slug (required for reference)
+ * @param {string} issueIdentifier - Issue/user story ref (bare or "#123"), or global ID with idType "id"
+ * @param {string} [projectIdentifier] - Project ID or slug (required for refs)
+ * @param {string} [idType] - "ref" (default) or "id" for bare numbers
  * @returns {Promise<Object>} - Resolved issue or user story object
  */
-export async function resolveIssue(issueIdentifier, projectIdentifier) {
-  const { object } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
+export async function resolveIssue(issueIdentifier, projectIdentifier, idType = 'ref') {
+  const { object } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier, idType);
   return object;
 }
 

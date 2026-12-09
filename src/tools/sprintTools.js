@@ -43,7 +43,7 @@ function sumPoints(value) {
  */
 export const listSprintsTool = {
   name: 'listMilestones',
-  description: 'List all sprints (milestones) of a project with their IDs, status, and dates. Sprint IDs are what getMilestone, editMilestone, deleteMilestone, and issue/story sprint assignment expect.',
+  description: 'List all sprints (milestones) of a project with their IDs, status, and dates. projectIdentifier is the project ID or slug (see listProjects). Sprint IDs are what getMilestone, editMilestone, deleteMilestone, and issue/story sprint assignment expect.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -53,7 +53,7 @@ export const listSprintsTool = {
       const milestones = await taigaService.listMilestones(projectId);
 
       if (milestones.length === 0) {
-        return createErrorResponse(RESPONSE_TEMPLATES.NO_SPRINTS);
+        return createSuccessResponse(RESPONSE_TEMPLATES.NO_SPRINTS);
       }
 
       const sprintsList = `Sprints in Project:\n\n${formatSprintList(milestones)}`;
@@ -86,11 +86,6 @@ export const getMilestoneTool = {
         ? milestone.user_stories.map(story => `  • [#${story.ref}] ${story.subject} (${story.status_extra_info?.name || 'No status'})`).join('\n')
         : '  No user stories assigned';
 
-      // Format watchers list
-      const watchersInfo = milestone.watchers?.length > 0
-        ? milestone.watchers.join(', ')
-        : 'None';
-
       const milestoneDetails = `Sprint Details: ${milestone.name}
 
 📋 Basic Information:
@@ -112,19 +107,14 @@ export const getMilestoneTool = {
 - Closed Points: ${getSafeValue(milestone.closed_points, '0')}
 - Total User Stories: ${milestone.user_stories?.length || 0}
 
-👥 Team & Access:
-- Owner: ${getSafeValue(milestone.owner_extra_info?.full_name_display, 'N/A')}
-- Watchers: ${watchersInfo}
-- Available Roles: ${milestone.available_roles?.join(', ') || 'None'}
+👤 Ownership:
+- Owner ID: ${getSafeValue(milestone.owner, 'N/A')}
 
 📝 Description:
 ${getSafeValue(milestone.description, 'No description provided')}
 
 📚 User Stories (${milestone.user_stories?.length || 0}):
 ${userStoriesInfo}
-
----
-🔗 Permalink: ${milestone.permalink || 'N/A'}
 
 📦 Complete Raw Data (JSON):
 ${JSON.stringify(milestone, null, 2)}`;
@@ -190,7 +180,7 @@ ${(stats.total_userstories || 0) - (stats.completed_userstories || 0) > 0 ? `�
  */
 export const createSprintTool = {
   name: 'createMilestone',
-  description: 'Create a new sprint (milestone) in a project with optional start and finish dates (YYYY-MM-DD). Returns the new sprint with its global ID.',
+  description: 'Create a new sprint (milestone) in a project with optional start and finish dates (YYYY-MM-DD). projectIdentifier is the project ID or slug (see listProjects). Returns the new sprint with its global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     name: z.string().describe('Sprint name'),
@@ -232,7 +222,7 @@ Status: ${getStatusLabel(createdMilestone.closed)}`;
  */
 export const getIssuesBySprintTool = {
   name: 'getIssuesByMilestone',
-  description: 'List all issues assigned to one sprint (milestone), with the sprint overview (status, dates, issue count). Requires the project and the global sprint ID (shown by listMilestones).',
+  description: 'List all issues assigned to one sprint (milestone), with the sprint overview (status, dates, issue count). projectIdentifier is the project ID or slug; milestoneId is the global sprint ID shown by listMilestones.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     milestoneId: z.string().describe('Sprint (Milestone) ID'),
@@ -248,7 +238,7 @@ export const getIssuesBySprintTool = {
       ]);
 
       if (issues.length === 0) {
-        return createErrorResponse(`No issues found in Sprint: ${milestone.name}`);
+        return createSuccessResponse(`No issues found in Sprint: ${milestone.name}`);
       }
 
       const sprintOverview = `Issues in Sprint: ${milestone.name}
@@ -273,7 +263,7 @@ ${formatSprintIssues(issues)}`;
  */
 export const editMilestoneTool = {
   name: 'editMilestone',
-  description: 'Update a sprint\'s name, description, dates, or closed state. Only provided fields are changed.',
+  description: 'Update a sprint\'s name, description, dates, or closed state. milestoneId is the global sprint ID shown by listMilestones. Only provided fields are changed.',
   schema: {
     milestoneId: z.number().describe('Sprint (milestone) ID'),
     name: z.string().optional().describe('New sprint name'),
@@ -315,7 +305,7 @@ Estimated finish: ${formatDate(updatedMilestone.estimated_finish)}`);
  */
 export const deleteMilestoneTool = {
   name: 'deleteMilestone',
-  description: 'Permanently delete a sprint. This action cannot be undone.',
+  description: 'Permanently delete a sprint. This action cannot be undone. milestoneId is the global sprint ID shown by listMilestones.',
   schema: {
     milestoneId: z.number().describe('Sprint (milestone) ID')
   },

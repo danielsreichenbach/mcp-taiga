@@ -7,6 +7,21 @@
 import TestRunner from './mcpTest.js';
 import IntegrationTestRunner from './integration.js';
 
+/**
+ * Run a suite without letting its process.exit() calls terminate the combined
+ * runner. The original exit function is restored even if the suite throws.
+ */
+async function withoutExit(run) {
+  const originalExit = process.exit;
+  process.exit = () => {};
+
+  try {
+    return await run();
+  } finally {
+    process.exit = originalExit;
+  }
+}
+
 async function runAllTests() {
   console.log('🧪 Taiga MCP Server Test Suite');
   console.log('==============================\n');
@@ -19,11 +34,7 @@ async function runAllTests() {
     console.log('📋 Running Basic MCP Tests...');
     const basicRunner = new TestRunner();
     
-    // Override the exit calls to continue with integration tests
-    const originalExit = process.exit;
-    process.exit = () => {}; // Temporarily disable exit
-    
-    await basicRunner.run();
+    await withoutExit(() => basicRunner.run());
     totalPassed += basicRunner.passed;
     totalFailed += basicRunner.failed;
 
@@ -32,12 +43,9 @@ async function runAllTests() {
     // Run integration tests
     console.log('🔗 Running Integration Tests...');
     const integrationRunner = new IntegrationTestRunner();
-    await integrationRunner.run();
+    await withoutExit(() => integrationRunner.run());
     totalPassed += integrationRunner.passed;
     totalFailed += integrationRunner.failed;
-
-    // Restore original exit function
-    process.exit = originalExit;
 
     // Final results
     console.log('\n' + '='.repeat(50));

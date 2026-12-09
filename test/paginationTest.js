@@ -379,27 +379,25 @@ async function runPaginationTests() {
   console.log(`${colors.blue}║${' '.repeat(10)}TAIGA MCP PAGINATION TEST SUITE${' '.repeat(15)}║${colors.reset}`);
   console.log(`${colors.blue}╚${'═'.repeat(58)}╝${colors.reset}\n`);
 
-  // Check authentication
-  if (!taigaService.isAuthenticated()) {
-    console.log(`${colors.red}❌ Not authenticated. Please set TAIGA_USERNAME and TAIGA_PASSWORD environment variables.${colors.reset}\n`);
-    process.exit(1);
-  }
-
-  console.log(`${colors.green}✓ Authentication configured${colors.reset}\n`);
-
-  // Run utility tests (no API calls)
+  // Run utility tests (no API calls) before any credential check.
   await testFetchAllPaginatedUtility();
   await testFetchAllPaginatedNonPaginated();
   await testFetchAllPaginatedMaxLimit();
 
-  // Run real API tests
-  await testListProjectsPagination();
-  await testListUserStoriesPagination();
-  await testListIssuesPagination();
-  await testListMilestonesPagination();
-  await testListEpicsPagination();
-  await testListWikiPagesPagination();
-  await testGetIssuesByMilestonePagination();
+  // Live API tests need credentials. Skip them instead of failing the suite.
+  if (!taigaService.isAuthenticated()) {
+    console.log(`${colors.yellow}⚠ Not authenticated; live pagination tests skipped. Set TAIGA_USERNAME and TAIGA_PASSWORD to run them.${colors.reset}\n`);
+  } else {
+    console.log(`${colors.green}✓ Authentication configured${colors.reset}\n`);
+
+    await testListProjectsPagination();
+    await testListUserStoriesPagination();
+    await testListIssuesPagination();
+    await testListMilestonesPagination();
+    await testListEpicsPagination();
+    await testListWikiPagesPagination();
+    await testGetIssuesByMilestonePagination();
+  }
 
   // Print summary
   console.log(`\n${colors.blue}${'='.repeat(60)}${colors.reset}`);

@@ -7,7 +7,7 @@
 import { TaigaService } from '../src/taigaService.js';
 import { updateIssueStatusTool } from '../src/tools/issueTools.js';
 import { API_ENDPOINTS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../src/constants.js';
-import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId, resolveIssue, resolveIssueOrUserStory } from '../src/utils.js';
+import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId, resolveIssue, resolveIssueOrUserStory, findIdByName } from '../src/utils.js';
 import {
   decodeJwtExpiry,
   getAuthMode,
@@ -79,14 +79,18 @@ class UnitTestRunner {
       this.assert(typeof service.createUserStory === 'function', 'Should have createUserStory method');
     });
 
-    // Test URL construction
-    await this.test('API URL construction', async () => {
-      const service = new TaigaService();
-      const baseUrl = process.env.TAIGA_API_URL || 'https://api.taiga.io/api/v1';
-      
-      // Test that service uses the base URL correctly
-      this.assert(baseUrl.includes('api'), 'Should contain api in URL');
-      this.assert(baseUrl.includes('v1'), 'Should contain version in URL');
+    // Test project identifier validation
+    await this.test('Empty project identifier rejected', async () => {
+      let error = '';
+      try {
+        await resolveProjectId('   ');
+      } catch (e) {
+        error = e.message;
+      }
+      this.assert(
+        error.includes('Project identifier cannot be empty'),
+        'Should reject an empty identifier'
+      );
     });
 
     // Test Constants Structure
@@ -111,19 +115,14 @@ class UnitTestRunner {
       this.assert(SUCCESS_MESSAGES.ISSUE_CREATED, 'Should have ISSUE_CREATED message');
     });
 
-    // Test Environment Variables Handling
-    await this.test('Environment variable handling', async () => {
-      const originalUrl = process.env.TAIGA_API_URL;
-      
-      // Test with undefined env var
-      delete process.env.TAIGA_API_URL;
-      const service1 = new TaigaService();
-      this.assert(service1, 'Should handle missing environment variables');
-      
-      // Restore original value
-      if (originalUrl) {
-        process.env.TAIGA_API_URL = originalUrl;
-      }
+    // Test name-to-ID lookup
+    await this.test('Name lookup is case-insensitive', async () => {
+      const items = [
+        { id: 1, name: 'New' },
+        { id: 2, name: 'In progress' }
+      ];
+      this.assert(findIdByName(items, 'in PROGRESS') === 2, 'Should match names case-insensitively');
+      this.assert(findIdByName(items, 'missing') === undefined, 'Should return undefined for unknown names');
     });
 
     // Test Data Validation Helpers (if any exist in utils)
@@ -239,7 +238,7 @@ class UnitTestRunner {
       }
     });
 
-    // Test issue/user story resolution (separate ref spaces, issues tried first)
+    // Test issue/user story resolution (one project ref sequence, issues tried first)
     await this.test('Issue or user story resolution', async () => {
       const proto = TaigaService.prototype;
       const originals = {

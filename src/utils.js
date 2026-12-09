@@ -39,8 +39,8 @@ export async function resolveProjectId(projectIdentifier) {
 
 /**
  * Resolve an issue identifier to a Taiga work item.
- * Taiga serves issues and user stories on separate endpoints with separate
- * reference number spaces, so lookups try issues first, then user stories.
+ * Taiga serves issues and user stories on separate endpoints, but a ref can
+ * belong to either type, so lookups try issues first, then user stories.
  * @param {string} issueIdentifier - Issue/user story ID or reference (#123)
  * @param {string} [projectIdentifier] - Project ID or slug (required for reference)
  * @returns {Promise<{ object: Object, kind: 'issue' | 'userStory' }>} - Resolved object and its kind
@@ -79,7 +79,7 @@ export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier
       const projectId = await resolveProjectId(projectIdentifier);
       const errors = [];
 
-      // Ref lookups first: issues and user stories have separate ref spaces.
+      // Ref lookups first: the ref names one work item, but not its type.
       for (const [kind, lookup] of [
         ['issue', ref => taigaService.getIssueByRef(ref, projectId)],
         ['userStory', ref => taigaService.getUserStoryByRef(ref, projectId)]
@@ -143,21 +143,6 @@ export async function resolveIssueOrUserStory(issueIdentifier, projectIdentifier
 export async function resolveIssue(issueIdentifier, projectIdentifier) {
   const { object } = await resolveIssueOrUserStory(issueIdentifier, projectIdentifier);
   return object;
-}
-
-/**
- * Find status ID by name
- * @param {Array} statuses - Array of status objects
- * @param {string} statusName - Status name to find
- * @returns {number|undefined} - Status ID or undefined if not found
- */
-export function findStatusIdByName(statuses, statusName) {
-  if (!statusName) return undefined;
-  
-  const status = statuses.find(s => 
-    s.name.toLowerCase() === statusName.toLowerCase()
-  );
-  return status?.id;
 }
 
 /**

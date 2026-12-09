@@ -53,7 +53,8 @@ HTTP transport, the OIDC integration, and 30 new tools. See
   call.
 - **Advanced query syntax**: `field:operator:value` conditions, AND/OR/NOT,
   ORDER BY, and LIMIT.
-- **Full pagination**: all list operations fetch every page.
+- **Pagination**: list tools that use Taiga's paginated endpoints fetch every
+  page, up to a 100-page safety cap.
 
 ### MCP resources
 
@@ -202,8 +203,8 @@ authorization code flow, so Keycloak handles MFA in the browser.
 For OIDC, the server gets a Keycloak access token. It sends the token to
 Taiga's `openid` login type, which the
 [taiga-contrib-openid-auth](https://github.com/robrotheram/taiga-contrib-openid-auth)
-plugin provides. Taiga returns a normal auth token. The server does not pass
-the Keycloak token to the Taiga API.
+plugin provides. Taiga returns a normal auth token. The server does not use
+the Keycloak token as the bearer token for later Taiga API calls.
 
 ### Logging
 
@@ -361,7 +362,7 @@ REST API that this server calls.
 → List of sprints with status and dates
 
 "Get details for Sprint 5"
-→ Sprint info: timeline, metrics, team, user stories
+→ Sprint info: timeline, metrics, ownership, user stories
 
 "Create a new sprint called 'Q1 Release' from 2024-01-01 to 2024-03-31"
 → Created sprint details
@@ -447,7 +448,7 @@ REST API that this server calls.
 | Tool | Description |
 |------|-------------|
 | `listMilestones` | List all sprints in a project |
-| `getMilestone` | Get complete sprint details including user stories, watchers, owner, timeline, metrics, and full JSON data |
+| `getMilestone` | Get complete sprint details including user stories, timeline, metrics, and full JSON data |
 | `getMilestoneStats` | Get sprint progress and statistics |
 | `createMilestone` | Create new sprints with dates |
 | `editMilestone` | Update sprint name, description, dates, or closed state |

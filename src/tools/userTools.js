@@ -13,7 +13,7 @@ const taigaService = new TaigaService();
  */
 export const listUsersTool = {
   name: 'listUsers',
-  description: 'List Taiga users, optionally filtered by project membership',
+  description: 'List Taiga users with their IDs, usernames, and email addresses. Pass projectIdentifier (project ID or slug) to list only that project\'s members; omit it to list all visible users.',
   schema: {
     projectIdentifier: z.string().optional().describe('Project ID or slug; omit to list all visible users')
   },

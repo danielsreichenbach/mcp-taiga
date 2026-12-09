@@ -44,8 +44,9 @@ MCP client ──discover──> MCP server   (protected resource metadata)
                              └─ Taiga token, cached per user
 ```
 
-The server never sends the Keycloak token to the Taiga API. It exchanges the
-token. The MCP security best practices forbid token passthrough.
+The server sends the Keycloak token only to Taiga's `/auth` exchange. It does
+not use the Keycloak token as the bearer token for later Taiga API calls.
+The MCP security best practices forbid token passthrough.
 
 For stdio, the server uses this process:
 
@@ -432,6 +433,8 @@ must start before the first login.
 | `MCP_PUBLIC_URL` | No | `http://host:port/mcp` | Public URL of the `/mcp` endpoint. Use HTTPS in production. |
 | `MCP_ALLOWED_ORIGINS` | No | same origin | Comma-separated browser origins. |
 | `MCP_MAX_BODY_SIZE` | No | `25mb` | Maximum JSON body size. Attachments use base64. |
+| `MCP_ATTACHMENT_UPLOAD_DIR` | No | service working directory | Root for `filePath` uploads in HTTP mode. Paths outside it are rejected. |
+| `MCP_ATTACHMENT_DOWNLOAD_DIR` | No | service working directory | Root for `downloadAttachment` save paths in HTTP mode. Paths outside it are rejected. |
 | `MCP_DOCS_URL` | No | server root | Documentation URL in the metadata. |
 | `TAIGA_OIDC_ISSUER` | Yes | none | Keycloak issuer URL. |
 | `TAIGA_MCP_AUDIENCE` | No | `MCP_PUBLIC_URL` | Token audience. It must match the Keycloak audience mapper. |
@@ -877,6 +880,9 @@ to keep it out of your shell history.
 - `oidc` mode stores a password in the client configuration. `oidc-token` mode
   avoids this. `oidc-token` needs a new token when it expires.
 - In HTTP mode, terminate TLS at a reverse proxy.
+- In HTTP mode, file uploads and downloads are limited to
+  `MCP_ATTACHMENT_UPLOAD_DIR` and `MCP_ATTACHMENT_DOWNLOAD_DIR`. Set both to
+  dedicated directories.
 - Keep `MCP_HTTP_HOST=127.0.0.1` when a local proxy runs on the same host.
 - Keep at least one token check on: the audience mapper or the client-ID
   allow-list.

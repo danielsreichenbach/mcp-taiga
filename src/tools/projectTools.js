@@ -21,14 +21,14 @@ const taigaService = new TaigaService();
  */
 export const listProjectsTool = {
   name: 'listProjects',
-  description: 'List all Taiga projects the authenticated user can see, with their IDs and slugs. Use the ID or slug as projectIdentifier for all project-scoped tools.',
+  description: 'List all Taiga projects the authenticated user can see, with their IDs and slugs. Use the ID or slug as projectIdentifier for tools that take it; epic tools take the numeric project ID.',
   schema: {},
   handler: async () => {
     try {
       const projects = await taigaService.listProjects();
 
       if (projects.length === 0) {
-        return createErrorResponse(RESPONSE_TEMPLATES.NO_PROJECTS);
+        return createSuccessResponse(RESPONSE_TEMPLATES.NO_PROJECTS);
       }
 
       const projectsText = `Your Taiga Projects:\n\n${formatProjectList(projects)}`;
@@ -44,7 +44,7 @@ export const listProjectsTool = {
  */
 export const getProjectTool = {
   name: 'getProject',
-  description: 'Get details of one project: name, ID, slug, description, member count, and which modules (issues, kanban, backlog, wiki, epics) are activated.',
+  description: 'Get details of one project: name, ID, slug, description, member count, and which modules (issues, kanban, backlog, wiki, epics) are activated. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
   },
@@ -95,7 +95,7 @@ Modules:
  */
 export const listProjectMembersTool = {
   name: 'listProjectMembers',
-  description: 'List the members of a project with their user IDs, useful for assigning issues or user stories',
+  description: 'List the members of a project with their user IDs, membership IDs, and role names, useful for assigning issues or user stories. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -106,7 +106,7 @@ export const listProjectMembersTool = {
       const members = await taigaService.getProjectMembers(projectId);
 
       if (!members || members.length === 0) {
-        return createErrorResponse(`No members found for project #${projectId}`);
+        return createSuccessResponse(`No members found for project #${projectId}`);
       }
 
       // Role names are decoration; fall back to IDs if the lookup fails.
@@ -186,7 +186,7 @@ Private: ${updated.is_private ? 'Yes' : 'No'}`);
  */
 export const editProjectTool = {
   name: 'editProject',
-  description: 'Update a project\'s name, description, privacy, or module activation. Only provided fields are changed.',
+  description: 'Update a project\'s name, description, privacy, or module activation. Only provided fields are changed. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     name: z.string().optional().describe('New project name'),
@@ -235,7 +235,7 @@ Slug: ${project.slug}`);
  */
 export const getProjectStatsTool = {
   name: 'getProjectStats',
-  description: 'Get point and milestone statistics for a project',
+  description: 'Get point and milestone statistics for a project. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

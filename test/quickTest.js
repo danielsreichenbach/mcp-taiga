@@ -30,13 +30,20 @@ async function quickTest() {
     console.log(`   Registered ${toolCount} tools`);
     console.log('✅ Tools registered successfully');
 
-    // Test 3: Check internal state
-    console.log('📝 Test 3: Checking server state...');
-    console.log(`   Server name: ${server._name || 'undefined'}`);
-    console.log(`   Expected: ${SERVER_INFO.name}`);
-    console.log(`   Server version: ${server._version || 'undefined'}`);
-    console.log(`   Expected: ${SERVER_INFO.version}`);
-    console.log('✅ Server state checked (internal properties may vary by SDK version)');
+    // Test 3: Validate tool definitions
+    console.log('📝 Test 3: Validating tool definitions...');
+    const invalidTools = getAllTools().filter(tool =>
+      !tool.name ||
+      typeof tool.handler !== 'function' ||
+      !tool.description ||
+      typeof tool.schema !== 'object'
+    );
+    if (invalidTools.length > 0) {
+      throw new Error(
+        `Tools missing name, description, schema, or handler: ${invalidTools.map(t => t.name || '<unnamed>').join(', ')}`
+      );
+    }
+    console.log(`✅ All ${toolCount} tools have a name, description, schema, and handler`);
 
     // Test 4: Environment check
     console.log('📝 Test 4: Checking environment...');

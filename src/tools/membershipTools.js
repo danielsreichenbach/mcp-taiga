@@ -14,7 +14,7 @@ const taigaService = new TaigaService();
  */
 export const createMembershipTool = {
   name: 'createMembership',
-  description: 'Add a user to a project. Taiga requires the user to already be a contact of the authenticated user; otherwise it rejects with "The user must be a valid contact". Use listRoles (with the project filter) to find a valid role ID.',
+  description: 'Add a user to a project. projectIdentifier is the project ID or slug; role is a role ID from listRoles; username is the Taiga username or email. Taiga requires the user to already be a contact of the authenticated user; otherwise it rejects with "The user must be a valid contact".',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     role: z.number().describe('Role ID (use listRoles to find valid roles)'),
@@ -43,7 +43,7 @@ Membership ID: ${membership?.id ?? 'n/a (invitation sent)'}`);
  */
 export const editMembershipTool = {
   name: 'editMembership',
-  description: 'Change the role of a project membership',
+  description: 'Change the role of a project membership. membershipId is shown by listProjectMembers; role is a role ID from listRoles.',
   schema: {
     membershipId: z.number().describe('Membership ID (shown by listProjectMembers)'),
     role: z.number().describe('New role ID (use listRoles to find valid roles)')
@@ -67,7 +67,7 @@ New role ID: ${role}`);
  */
 export const deleteMembershipTool = {
   name: 'deleteMembership',
-  description: 'Remove a user from a project',
+  description: 'Remove a user from a project. membershipId is shown by listProjectMembers.',
   schema: {
     membershipId: z.number().describe('Membership ID (shown by listProjectMembers)')
   },

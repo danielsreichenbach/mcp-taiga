@@ -49,7 +49,7 @@ export const authenticateTool = {
 
         if (!user || !pass) {
           return createErrorResponse(
-            'Error: Username and password are required. Please provide them, pass a Keycloak access token, or set the credentials in the environment variables.'
+            'Username and password are required. Please provide them, pass a Keycloak access token, or set the credentials in the environment variables.'
           );
         }
 

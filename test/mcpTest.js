@@ -124,7 +124,7 @@ class TestRunner {
         const docResource = await this.client.readResource({ uri: 'docs://taiga/api' });
         this.assert(docResource && docResource.contents, 'Should return resource contents');
         this.assert(docResource.contents.length > 0, 'Should have content');
-        this.assert(docResource.contents[0].text.includes('Taiga API Documentation'), 'Should contain documentation text');
+        this.assert(docResource.contents[0].text.includes('Taiga MCP Server'), 'Should contain documentation text');
       });
 
       // Test 4: Test authentication without credentials (should handle gracefully)

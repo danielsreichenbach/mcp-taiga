@@ -181,15 +181,6 @@ export function getAllTools() {
 }
 
 /**
- * Get tools by category
- * @param {string} category - Category name
- * @returns {Array} - Array of tools in the category
- */
-export function getToolsByCategory(category) {
-  return toolRegistry[category] || [];
-}
-
-/**
  * Register a tool with the MCP server
  * @param {Object} server - MCP server instance
  * @param {Object} tool - Tool definition

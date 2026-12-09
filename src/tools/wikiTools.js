@@ -30,7 +30,7 @@ async function resolveProjectWithName(project) {
  */
 export const createWikiPageTool = {
   name: 'createWikiPage',
-  description: 'Create a new Wiki page in a project for documentation and knowledge sharing',
+  description: 'Create a wiki page in a project. project is the project ID, slug, or name; slug is the page identifier; content is markdown.',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
     slug: z.string().min(1).describe('URL-friendly identifier for the Wiki page (required)'),
@@ -67,7 +67,7 @@ export const createWikiPageTool = {
         `- Project: ${resolvedProject.name}\n` +
         `- Created: ${new Date(result.created_date).toLocaleString()}\n` +
         `- Content length: ${result.content?.length || 0} characters\n` +
-        `- Watchers: ${result.watchers?.length || 0}`
+        `- Watchers: ${result.total_watchers ?? 0}`
       );
     } catch (error) {
       logger.error('Failed to create wiki page:', error);
@@ -82,7 +82,7 @@ export const createWikiPageTool = {
  */
 export const listWikiPagesTool = {
   name: 'listWikiPages',
-  description: 'List all Wiki pages in a project',
+  description: 'List all wiki pages in a project with their IDs, slugs, modification dates, and watcher counts. project is the project ID, slug, or name.',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
   },
@@ -112,7 +112,7 @@ export const listWikiPagesTool = {
         `📖 **${wiki.slug}**\n` +
         `   - ID: ${wiki.id}\n` +
         `   - Modified: ${new Date(wiki.modified_date).toLocaleString()}\n` +
-        `   - Watchers: ${wiki.watchers?.length || 0}\n` +
+        `   - Watchers: ${wiki.total_watchers ?? 0}\n` +
         `   - Content: ${wiki.content ? `${wiki.content.substring(0, 100)}${wiki.content.length > 100 ? '...' : ''}` : 'No content'}`
       ).join('\n\n');
 
@@ -133,7 +133,7 @@ export const listWikiPagesTool = {
  */
 export const getWikiPageTool = {
   name: 'getWikiPage',
-  description: 'Get detailed information about a specific Wiki page by ID or slug',
+  description: 'Get one wiki page and its content. project is the project ID, slug, or name; identifier is the page ID (number) or slug (string).',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
     identifier: z.union([z.number(), z.string()]).describe('Wiki page ID (number) or slug (string)'),
@@ -170,8 +170,8 @@ export const getWikiPageTool = {
         `- Modified: ${new Date(wikiPage.modified_date).toLocaleString()}\n` +
         `- Version: ${wikiPage.version}\n\n` +
         `**Collaboration**\n` +
-        `- Watchers: ${wikiPage.watchers?.length || 0}\n` +
-        `- Owner: ${wikiPage.owner_full_name || 'Not set'}\n\n` +
+        `- Watchers: ${wikiPage.total_watchers ?? 0}\n` +
+        `- Owner ID: ${wikiPage.owner ?? 'Not set'}\n\n` +
         `**Content**\n` +
         `${wikiPage.content || 'This Wiki page has no content'}`
       );
@@ -188,7 +188,7 @@ export const getWikiPageTool = {
  */
 export const updateWikiPageTool = {
   name: 'updateWikiPage',
-  description: 'Update content and settings of an existing Wiki page',
+  description: 'Update a wiki page\'s content or watcher list. project is the project ID, slug, or name; identifier is the page ID (number) or slug (string).',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
     identifier: z.union([z.number(), z.string()]).describe('Wiki page ID (number) or slug (string)'),
@@ -233,7 +233,7 @@ export const updateWikiPageTool = {
         `- Updated: ${new Date(result.modified_date).toLocaleString()}\n` +
         `- Version: ${result.version}\n` +
         `- Content length: ${result.content?.length || 0} characters\n` +
-        `- Watchers: ${result.watchers?.length || 0}`
+        `- Watchers: ${result.total_watchers ?? 0}`
       );
     } catch (error) {
       logger.error('Failed to update wiki page:', error);
@@ -248,7 +248,7 @@ export const updateWikiPageTool = {
  */
 export const deleteWikiPageTool = {
   name: 'deleteWikiPage',
-  description: 'Delete a Wiki page from the project (irreversible action)',
+  description: 'Permanently delete a wiki page. project is the project ID, slug, or name; identifier is the page ID (number) or slug (string).',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
     identifier: z.union([z.number(), z.string()]).describe('Wiki page ID (number) or slug (string)'),
@@ -302,7 +302,7 @@ export const deleteWikiPageTool = {
  */
 export const watchWikiPageTool = {
   name: 'watchWikiPage',
-  description: 'Watch or unwatch a Wiki page to receive notifications about changes',
+  description: 'Watch or unwatch a wiki page for change notifications. project is the project ID, slug, or name; identifier is the page ID (number) or slug (string).',
   schema: {
     project: z.union([z.number(), z.string()]).describe('Project ID, slug, or name'),
     identifier: z.union([z.number(), z.string()]).describe('Wiki page ID (number) or slug (string)'),

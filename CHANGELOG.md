@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Issue tools now resolve user story references and IDs. Taiga serves
   issues and user stories on separate endpoints (`/issues` versus
-  `/userstories`) with separate reference number spaces, so
+  `/userstories`), and a ref can belong to either type, so
   `getIssue`, `updateIssueStatus`, `addIssueToSprint`, `assignIssue`,
   `editIssue`, and `deleteIssue` failed with 404 for user story refs.
   Mutations route through the endpoint that matches the resolved kind.
@@ -150,7 +150,7 @@ First release of this fork as an npm package
 ### Changed
 
 - All user-facing tool output is now English. Chinese strings were removed.
-- Pagination follows Taiga header-based pagination (`X-Taiga-Next`).
+- Pagination follows Taiga header-based pagination (`X-Pagination-Next`).
 - `CLAUDE.md` was replaced by `AGENTS.md` (agents.md specification).
 - `AUTHENTICATION.md` moved to `docs/AUTHENTICATION.md`.
 - Documentation rewritten in Simplified Technical English; stale upstream

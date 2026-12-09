@@ -18,7 +18,7 @@ const taigaService = new TaigaService();
  */
 export const createEpicTool = {
   name: 'createEpic',
-  description: 'Create a new Epic for organizing large-scale project features',
+  description: 'Create an epic for organizing large-scale project features. project is the numeric project ID shown by listProjects.',
   schema: {
     project: z.number().describe('Project ID where the Epic will be created'),
     subject: z.string().min(1).describe('Epic subject is required'),
@@ -67,7 +67,7 @@ export const createEpicTool = {
  */
 export const listEpicsTool = {
   name: 'listEpics',
-  description: 'List all Epics in a project',
+  description: 'List all epics in a project with their IDs, status, linked story count, and color. project is the numeric project ID shown by listProjects.',
   schema: {
     project: z.number().describe('Project ID to list Epics from')
   },
@@ -120,7 +120,7 @@ export const listEpicsTool = {
  */
 export const getEpicTool = {
   name: 'getEpic',
-  description: 'Get detailed information about a specific Epic',
+  description: 'Get one epic: subject, description, status, owner, color, tags, and linked story count. epicId is the global epic ID shown by listEpics.',
   schema: {
     epicId: z.number().describe('ID of the Epic to get details for')
   },
@@ -170,7 +170,7 @@ export const getEpicTool = {
  */
 export const updateEpicTool = {
   name: 'updateEpic',
-  description: 'Update an existing Epic\'s information',
+  description: 'Update an epic\'s subject, description, color, tags, or status ID. Only provided fields change. epicId is the global epic ID shown by listEpics.',
   schema: {
     epicId: z.number().describe('ID of the Epic to update'),
     subject: z.string().optional().describe('New subject/title for the Epic'),
@@ -292,7 +292,7 @@ export const unlinkStoryFromEpicTool = {
  */
 export const deleteEpicTool = {
   name: 'deleteEpic',
-  description: 'Permanently delete an Epic. This action cannot be undone.',
+  description: 'Permanently delete an epic. This action cannot be undone. epicId is the global epic ID shown by listEpics.',
   schema: {
     epicId: z.number().describe('ID of the Epic to delete')
   },

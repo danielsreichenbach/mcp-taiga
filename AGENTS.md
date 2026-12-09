@@ -105,8 +105,8 @@ or remove a tool.
 | `token` | Ready-made Taiga auth token, optional refresh token |
 
 OIDC modes exchange the Keycloak token for a Taiga token through Taiga's
-`openid` login type (`taiga-contrib-openid-auth` plugin). The server never
-sends the Keycloak token to the Taiga API.
+`openid` login type (`taiga-contrib-openid-auth` plugin). The server does not
+use the Keycloak token as the bearer token for later Taiga API calls.
 
 ### HTTP mode (MCP OAuth)
 
@@ -170,7 +170,7 @@ Manual fallback for the release step: `gh release create v<version>
   `src/resources.js`, not in tool descriptions.
 - Use `resolveProjectId` for project identifiers (numeric ID, slug, or name).
 - Use `fetchAllPaginated` from `pagination.js` for list endpoints. Taiga uses
-  header-based pagination (`X-Taiga-Next`).
+  header-based pagination (`X-Pagination-Next`).
 - All user-facing text is English. Do not add other languages to tool output.
 - Write documentation prose in Simplified Technical English (ASD-STE100).
   Keep sentences short and direct.

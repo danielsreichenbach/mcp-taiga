@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants.js';
+import { ERROR_MESSAGES } from '../constants.js';
 import { 
   resolveProjectId,
   createErrorResponse,
@@ -15,7 +15,6 @@ import {
 
 import { QueryParser } from '../query/QueryParser.js';
 import { QueryExecutor } from '../query/QueryExecutor.js';
-import { QUERY_EXAMPLES } from '../query/queryGrammar.js';
 
 const taigaService = new TaigaService();
 
@@ -24,7 +23,7 @@ const taigaService = new TaigaService();
  */
 export const advancedSearchTool = {
   name: 'advancedSearch',
-  description: 'Search issues, user stories, or tasks in a project with the advanced query syntax (e.g. \'status:in-progress\', \'subject:contains:"api"\'). Use queryHelp for the syntax and validateQuery to check a query before running it.',
+  description: 'Search issues, user stories, or tasks in a project with the advanced query syntax (e.g. \'status:New\', \'subject:contains:"api"\'). projectIdentifier is the project ID, slug, or name. Use queryHelp for the syntax and validateQuery to check a query before running it.',
   schema: {
     projectIdentifier: z.string().describe('Project ID, slug, or name'),
     query: z.string().describe('Advanced search query using special syntax'),
@@ -131,11 +130,14 @@ export const validateQueryTool = {
 
 🔍 **Parsed result:**
 - Filter count: ${stats.filterCount}
-- Logic operator: ${parsedQuery.logic}
+- Logic: ${parsedQuery.logic}
 - Order by: ${stats.hasOrderBy ? `${parsedQuery.orderBy.field} ${parsedQuery.orderBy.direction}` : 'none'}
 - Limit: ${stats.hasLimit ? parsedQuery.limit : 'none'}
 - Group by: ${stats.hasGroupBy ? parsedQuery.groupBy : 'none'}
 - Complexity: ${stats.complexity}
+
+Status, priority, type, and severity names are project-dependent and are not
+semantically checked here.
 
 📋 **Filter details:**
 ${parsedQuery.filters.map((filter, index) => 
@@ -224,8 +226,8 @@ function formatSearchItem(item, type, index) {
 function getQueryExamples() {
   return `
 Basic queries:
-- status:open
-- priority:high  
+- status:New
+- priority:High
 - assignee:john
 
 Comparison queries:
@@ -239,9 +241,9 @@ Text search:
 - tags:frontend
 
 Logical combinations:
-- status:open AND priority:high
-- type:bug OR type:feature
-- NOT status:closed
+- status:New AND priority:High
+- type:Bug OR type:Question
+- NOT status:Closed
 `;
 }
 
@@ -320,30 +322,30 @@ function getQueryExamplesHelp() {
 
 ## Issue queries
 \`\`\`
-status:open AND priority:high
-type:bug AND assignee:john
-created:>7d AND NOT status:closed
-priority:urgent OR severity:critical
+status:New AND priority:High
+type:Bug AND assignee:john
+created:>7d AND NOT status:Closed
+priority:High OR severity:Critical
 \`\`\`
 
 ## User story queries  
 \`\`\`
-points:>=5 AND status:in-progress
+points:>=5 AND status:"In progress"
 assignee:team-lead AND points:3..8
-milestone:"Sprint 3" AND status:!=done
+milestone:"Sprint 3" AND status:!="Done"
 \`\`\`
 
 ## Task queries
 \`\`\`
-assignee:developer AND status:open
+assignee:developer AND status:New
 user_story:contains:"API" ORDER BY created DESC
-status:in-progress LIMIT 5
+status:"In progress" LIMIT 5
 \`\`\`
 
 ## Complex queries
 \`\`\`
-(status:open OR status:in-progress) AND priority:high AND updated:this_week
-assignee:john AND (type:bug OR priority:urgent) ORDER BY created ASC LIMIT 10
+(status:New OR status:"In progress") AND priority:High AND updated:this_week
+assignee:john AND (type:Bug OR priority:High) ORDER BY created ASC LIMIT 10
 \`\`\`
 `;
 }
@@ -412,13 +414,4 @@ Welcome to the advanced query features of Taiga MCP Server! This powerful search
 
 Start your advanced querying journey! 🔍
 `;
-}
-
-/**
- * Register advanced search tools
- */
-export function registerAdvancedSearchTools(server) {
-  server.tool(advancedSearchTool.name, advancedSearchTool.schema, advancedSearchTool.handler);
-  server.tool(queryHelpTool.name, queryHelpTool.schema, queryHelpTool.handler);
-  server.tool(validateQueryTool.name, validateQueryTool.schema, validateQueryTool.handler);
 }

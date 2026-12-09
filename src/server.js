@@ -42,7 +42,7 @@ it. taiga://projects lists your projects live.
 
 Key conventions:
 - Objects have a global id and, inside a project, a per-project ref
-  (e.g. #1). Issue and task refs share one counter per project.
+  (e.g. #1). All work-item types share one ref counter per project.
 - Status, priority, severity, type, and role values are names resolved
   against the project; the list* metadata tools show the valid names.
 - Story points are role-based estimates; see taiga://data-types/points.

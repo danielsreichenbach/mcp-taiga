@@ -51,7 +51,7 @@ export const listIssuesTool = {
       ]);
 
       if (issues.length === 0) {
-        return createErrorResponse(RESPONSE_TEMPLATES.NO_ISSUES);
+        return createSuccessResponse(RESPONSE_TEMPLATES.NO_ISSUES);
       }
 
       const issuesText = `Issues in Project:\n\n${formatIssueList(issues, meta)}`;
@@ -67,7 +67,7 @@ export const listIssuesTool = {
  */
 export const updateIssueStatusTool = {
   name: 'updateIssueStatus',
-  description: 'Change the status of an issue by status name (e.g. "New", "In progress", "Closed"). Use listIssueStatuses to see the valid names for the project.',
+  description: 'Change the status of an issue or user story by status name (e.g. "New", "In progress", "Closed"). issueIdentifier is the global ID or "#ref" with projectIdentifier; use listIssueStatuses or listUserStoryStatuses for valid names.',
   schema: {
     issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     status: z.string().describe('Name of the target status (e.g., "In Progress", "Done")'),
@@ -163,7 +163,7 @@ ${getSafeValue(issue.description, STATUS_LABELS.NO_DESCRIPTION)}
  */
 export const createIssueTool = {
   name: 'createIssue',
-  description: 'Create an issue in a project. status/priority/severity/type are names, resolved against the project\'s values (see listIssueStatuses, listIssuePriorities, listIssueSeverities, listIssueTypes); an unknown name is rejected instead of silently using the default. Returns the new issue with its reference number and global ID.',
+  description: 'Create an issue in a project. projectIdentifier is the project ID or slug (see listProjects). status/priority/severity/type are names, resolved against the project\'s values (see listIssueStatuses, listIssuePriorities, listIssueSeverities, listIssueTypes); an unknown name is rejected instead of silently using the default. Returns the new issue with its reference number and global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     subject: z.string().describe('Issue title/subject'),
@@ -186,7 +186,7 @@ export const createIssueTool = {
         const id = findIdByName(items, name);
         if (id === undefined) {
           const available = items.map(item => item.name).join(', ');
-          throw new Error(`Invalid ${kind} "${name}". Available ${kind}s: ${available}`);
+          throw new Error(`Invalid ${kind} "${name}". Available ${kind} values: ${available}`);
         }
         return id;
       };
@@ -235,7 +235,7 @@ Project: ${getSafeValue(createdIssue.project_extra_info?.name)}`;
  */
 export const addIssueToSprintTool = {
   name: 'addIssueToSprint',
-  description: 'Move an issue into a sprint (milestone), or remove it from its sprint. sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take the issue out of its sprint.',
+  description: 'Move an issue or user story into a sprint (milestone), or remove it. issueIdentifier is the global ID or "#ref" with projectIdentifier; sprintIdentifier is a sprint name or ID from listMilestones; pass "remove" or "none" to take it out of its sprint.',
   schema: {
     issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     sprintIdentifier: z.string().describe('Sprint name or ID (or "remove"/"none" to remove from sprint)'),
@@ -321,7 +321,7 @@ Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
  */
 export const assignIssueTool = {
   name: 'assignIssue',
-  description: 'Assign an issue to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). Use listProjectMembers to see valid assignees.',
+  description: 'Assign an issue or user story to a project member by full name, email, or user ID, or unassign it ("unassign"/"none"). issueIdentifier is the global ID or "#ref" with projectIdentifier; use listProjectMembers for valid assignees.',
   schema: {
     issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     assignee: z.string().describe('Username or user ID to assign the issue to (or "unassign" to remove assignment)'),
@@ -396,7 +396,7 @@ Project: ${getSafeValue(updatedIssue.project_extra_info?.name)}`;
  */
 export const editIssueTool = {
   name: 'editIssue',
-  description: 'Update an issue\'s subject, description, tags, or assignee. Only provided fields are changed. tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
+  description: 'Update an issue or user story subject, description, tags, or assignee. issueIdentifier is the global ID or "#ref" with projectIdentifier. Only provided fields are changed; tags replaces the whole tag list; assignee accepts "unassign" to clear it.',
   schema: {
     issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     subject: z.string().optional().describe('New subject'),
@@ -476,7 +476,7 @@ Tags: ${formatTags(updatedIssue.tags) || 'None'}`;
  */
 export const deleteIssueTool = {
   name: 'deleteIssue',
-  description: 'Permanently delete an issue. This action cannot be undone.',
+  description: 'Permanently delete an issue or user story. This action cannot be undone. issueIdentifier is the global ID or "#ref" with projectIdentifier.',
   schema: {
     issueIdentifier: z.string().describe('Issue or user story ID or reference number (e.g., "123", "#45", or "45" - auto-detects format)'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)')
@@ -517,7 +517,7 @@ function formatMetadataList(items, kind, projectId) {
  */
 export const listIssueStatusesTool = {
   name: 'listIssueStatuses',
-  description: 'List the issue statuses available in a project, with their IDs. Status names are what createIssue/updateIssueStatus expect (e.g. "New", "In progress", "Closed").',
+  description: 'List the issue statuses available in a project, with their IDs. Status names are what createIssue/updateIssueStatus expect (e.g. "New", "In progress", "Closed"). projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -538,7 +538,7 @@ export const listIssueStatusesTool = {
  */
 export const listIssueTypesTool = {
   name: 'listIssueTypes',
-  description: 'List the issue types available in a project (e.g. Bug, Question, Enhancement), with their IDs. Type names are what createIssue expects.',
+  description: 'List the issue types available in a project (e.g. Bug, Question, Enhancement), with their IDs. Type names are what createIssue expects. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -559,7 +559,7 @@ export const listIssueTypesTool = {
  */
 export const listIssuePrioritiesTool = {
   name: 'listIssuePriorities',
-  description: 'List the issue priorities available in a project (e.g. Low, Normal, High), with their IDs. Priority names are what createIssue expects.',
+  description: 'List the issue priorities available in a project (e.g. Low, Normal, High), with their IDs. Priority names are what createIssue expects. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -580,7 +580,7 @@ export const listIssuePrioritiesTool = {
  */
 export const listIssueSeveritiesTool = {
   name: 'listIssueSeverities',
-  description: 'List the issue severities available in a project (e.g. Wishlist, Minor, Normal, Important, Critical), with their IDs. Severity names are what createIssue expects.',
+  description: 'List the issue severities available in a project (e.g. Wishlist, Minor, Normal, Important, Critical), with their IDs. Severity names are what createIssue expects. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

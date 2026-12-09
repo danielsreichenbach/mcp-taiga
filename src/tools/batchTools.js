@@ -7,17 +7,13 @@ import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
 import { 
   ERROR_MESSAGES, 
-  SUCCESS_MESSAGES,
-  BATCH_OPERATIONS,
-  RESPONSE_TEMPLATES
+  BATCH_OPERATIONS
 } from '../constants.js';
 import { 
   resolveProjectId,
   findIdByName,
   createErrorResponse,
-  createSuccessResponse,
-  formatDateTime,
-  getSafeValue
+  createSuccessResponse
 } from '../utils.js';
 
 const taigaService = new TaigaService();
@@ -46,7 +42,7 @@ function resolveMetadataName(items, kind, name) {
   const id = findIdByName(items, name);
   if (id === undefined) {
     const available = items.map(item => item.name).join(', ');
-    throw new Error(`Invalid ${kind} "${name}". Available ${kind}s: ${available}`);
+    throw new Error(`Invalid ${kind} "${name}". Available ${kind} values: ${available}`);
   }
   return id;
 }
@@ -56,7 +52,7 @@ function resolveMetadataName(items, kind, name) {
  */
 export const batchCreateIssuesTool = {
   name: 'batchCreateIssues',
-  description: 'Create multiple issues in one call. type/priority/severity are names resolved against the project (see listIssueTypes, listIssuePriorities, listIssueSeverities); an invalid name fails only that item. Returns per-item success with reference numbers and global IDs.',
+  description: 'Create multiple issues in one call. projectIdentifier is the project ID or slug (see listProjects). type/priority/severity are names resolved against the project (see listIssueTypes, listIssuePriorities, listIssueSeverities); an invalid name fails only that item. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     issues: z.array(z.object({
@@ -147,7 +143,7 @@ export const batchCreateIssuesTool = {
  */
 export const batchCreateUserStoriesTool = {
   name: 'batchCreateUserStories',
-  description: 'Create multiple user stories in one call. points is an estimate: a number matching a project point value or a point name (e.g. "3", "1/2"); an invalid estimate fails only that item. Returns per-item success with reference numbers and global IDs.',
+  description: 'Create multiple user stories in one call. projectIdentifier is the project ID or slug (see listProjects). points is an estimate: a number matching a project point value or a point name (e.g. "3", "1/2"); an invalid estimate fails only that item. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     userStories: z.array(z.object({
@@ -238,7 +234,7 @@ export const batchCreateUserStoriesTool = {
  */
 export const batchCreateTasksTool = {
   name: 'batchCreateTasks',
-  description: 'Create multiple tasks under one user story in a single call. userStoryRef is the user story reference number (e.g. "1" or "#1") as shown by listUserStories. Returns per-item success with reference numbers and global IDs.',
+  description: 'Create multiple tasks under one user story in a single call. projectIdentifier is the project ID or slug (see listProjects); userStoryRef is the user story reference number (e.g. "1" or "#1") shown by listUserStories. Returns per-item success with reference numbers and global IDs.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     userStoryRef: z.string().describe('User story reference number (e.g., "123" or "#123")'),
@@ -327,12 +323,3 @@ export const batchCreateTasksTool = {
     }
   }
 };
-
-/**
- * Register all batch tools
- */
-export function registerBatchTools(server) {
-  server.tool(batchCreateIssuesTool.name, batchCreateIssuesTool.schema, batchCreateIssuesTool.handler);
-  server.tool(batchCreateUserStoriesTool.name, batchCreateUserStoriesTool.schema, batchCreateUserStoriesTool.handler);
-  server.tool(batchCreateTasksTool.name, batchCreateTasksTool.schema, batchCreateTasksTool.handler);
-}

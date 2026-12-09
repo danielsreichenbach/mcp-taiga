@@ -27,7 +27,6 @@ let taigaRefreshToken = null;
 let oidcRefreshToken = null;
 let oidcTokenUser = null;
 let oidcTokenEndpoint = null;
-let activeMode = null;
 
 // Per-user Taiga tokens for HTTP requests. Keyed by issuer + subject.
 const USER_TOKEN_CACHE_MS = (() => {
@@ -111,6 +110,15 @@ export function isAuthConfigured() {
 }
 
 /**
+ * Whether a token from a previous login is held in memory.
+ * Environment-based checks alone miss logins made through the authenticate tool.
+ * @returns {boolean}
+ */
+export function hasAuthToken() {
+  return Boolean(authToken);
+}
+
+/**
  * Human readable description of the active auth mode (no secrets included).
  * @returns {string}
  */
@@ -182,7 +190,7 @@ async function resolveOidcTokenEndpoint() {
   return oidcTokenEndpoint;
 }
 
-function storeTaigaAuth(data, mode) {
+function storeTaigaAuth(data) {
   if (!data?.auth_token) {
     throw new Error('Taiga did not return an auth_token');
   }
@@ -190,7 +198,6 @@ function storeTaigaAuth(data, mode) {
   authToken = data.auth_token;
   taigaRefreshToken = data.refresh || null;
   tokenExpiration = decodeJwtExpiry(authToken) || Date.now() + DEFAULT_TOKEN_TTL_MS;
-  activeMode = mode;
 
   return authToken;
 }
@@ -209,7 +216,7 @@ async function postTaigaAuth(payload) {
 export async function authenticateNormal(username, password) {
   try {
     const data = await postTaigaAuth({ type: 'normal', username, password });
-    return storeTaigaAuth(data, 'normal');
+    return storeTaigaAuth(data);
   } catch (error) {
     throw buildAuthError(error, 'Failed to authenticate with Taiga');
   }
@@ -284,10 +291,9 @@ async function getTaigaTokenForAuthInfo(authInfo) {
  * Exchange a Keycloak access token for a Taiga auth token.
  * Requires taiga-contrib-openid-auth on the Taiga backend.
  * @param {string} accessToken - Keycloak access token
- * @param {string} [mode] - Internal auth mode to remember for renewal
  * @returns {Promise<string>} - Taiga auth token
  */
-export async function authenticateWithOidcAccessToken(accessToken, mode = 'oidc-token') {
+export async function authenticateWithOidcAccessToken(accessToken) {
   if (!accessToken) {
     throw new Error('A Keycloak access token is required');
   }
@@ -301,7 +307,7 @@ export async function authenticateWithOidcAccessToken(accessToken, mode = 'oidc-
 
   try {
     const data = await requestOidcExchange(accessToken);
-    return storeTaigaAuth(data, mode);
+    return storeTaigaAuth(data);
   } catch (error) {
     throw buildAuthError(
       error,
@@ -410,7 +416,7 @@ export async function authenticateOidc(username, password) {
     accessToken = await requestOidcPasswordToken(username, password);
   }
 
-  return authenticateWithOidcAccessToken(accessToken, 'oidc');
+  return authenticateWithOidcAccessToken(accessToken);
 }
 
 /**
@@ -461,7 +467,6 @@ async function loginWithConfiguredMode() {
         authToken = token;
         taigaRefreshToken = refresh;
         tokenExpiration = expiry || Date.now() + DEFAULT_TOKEN_TTL_MS;
-        activeMode = 'token';
         return authToken;
       }
 
@@ -472,7 +477,6 @@ async function loginWithConfiguredMode() {
         taigaRefreshToken = refresh;
         try {
           const refreshed = await refreshTaigaToken();
-          activeMode = 'token';
           return refreshed;
         } catch (error) {
           throw new Error(
@@ -494,7 +498,7 @@ async function loginWithConfiguredMode() {
       if (!token) {
         throw new Error('TAIGA_OIDC_ACCESS_TOKEN is not set');
       }
-      return authenticateWithOidcAccessToken(token, 'oidc-token');
+      return authenticateWithOidcAccessToken(token);
     }
 
     case 'oidc':
@@ -552,14 +556,6 @@ export async function getAuthToken() {
   }
 
   return loginWithConfiguredMode();
-}
-
-/**
- * Current auth mode, including the resolved mode after a login.
- * @returns {string|null}
- */
-export function getActiveMode() {
-  return activeMode;
 }
 
 /**

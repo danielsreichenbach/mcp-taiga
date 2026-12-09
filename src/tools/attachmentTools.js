@@ -18,13 +18,13 @@ const taigaService = new TaigaService();
  */
 export const uploadAttachmentTool = {
   name: 'uploadAttachment',
-  description: 'Upload a file attachment to an Issue, User Story, or Task. Provide either filePath (recommended) or fileData+fileName.',
+  description: 'Upload a file attachment to an Issue, User Story, or Task. itemType and itemId identify the item; provide either filePath (recommended) or fileData+fileName. In HTTP mode filePath must stay under MCP_ATTACHMENT_UPLOAD_DIR.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to attach file to'),
     itemId: z.union([z.number(), z.string()]).transform(val => typeof val === 'string' ? parseInt(val) : val).describe('ID of the item to attach file to'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)'),
     // Primary method: file path (supported by Claude Client)
-    filePath: z.string().optional().describe('File path - supports absolute paths, relative paths, or just filename (will search common locations)'),
+    filePath: z.string().optional().describe('File path - absolute or relative; stdio mode also searches common locations. In HTTP mode it must stay under MCP_ATTACHMENT_UPLOAD_DIR.'),
     // Advanced method: raw Base64 data (for programmatic use)
     fileData: z.string().optional().describe('Base64 encoded file data (for programmatic use)'),
     fileName: z.string().optional().describe('Original file name (required with fileData)'),
@@ -98,7 +98,7 @@ export const uploadAttachmentTool = {
  */
 export const listAttachmentsTool = {
   name: 'listAttachments',
-  description: 'List all attachments for an Issue, User Story, or Task',
+  description: 'List all attachments of one Issue, User Story, or Task with IDs, sizes, dates, and uploaders. itemType selects the endpoint; itemId is the global item ID (shown by listIssues, listUserStories, or listTasks).',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to list attachments for'),
     itemId: z.number().describe('ID of the item to list attachments for')
@@ -159,7 +159,7 @@ export const listAttachmentsTool = {
  */
 export const downloadAttachmentTool = {
   name: 'downloadAttachment',
-  description: 'Download an attachment by ID',
+  description: 'Download an attachment by ID. attachmentId is shown by listAttachments; downloadPath is optional. In HTTP mode the path must stay under MCP_ATTACHMENT_DOWNLOAD_DIR.',
   schema: {
     attachmentId: z.number().describe('ID of the attachment to download'),
     downloadPath: z.string().optional().describe('Optional local path to save the file')
@@ -226,13 +226,3 @@ export const deleteAttachmentTool = {
     }
   }
 };
-
-/**
- * Register all attachment tools with the MCP server
- */
-export function registerAttachmentTools(server) {
-  server.tool(uploadAttachmentTool.name, uploadAttachmentTool.schema, uploadAttachmentTool.handler);
-  server.tool(listAttachmentsTool.name, listAttachmentsTool.schema, listAttachmentsTool.handler);
-  server.tool(downloadAttachmentTool.name, downloadAttachmentTool.schema, downloadAttachmentTool.handler);
-  server.tool(deleteAttachmentTool.name, deleteAttachmentTool.schema, deleteAttachmentTool.handler);
-}

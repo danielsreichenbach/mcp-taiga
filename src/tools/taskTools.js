@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { SUCCESS_MESSAGES } from '../constants.js';
+import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES } from '../constants.js';
 import { 
   resolveProjectId,
   findIdByName,
@@ -50,10 +50,14 @@ export const createTaskTool = {
       }
 
       // Get status ID if a status name was provided
-      let statusId = undefined;
+      let statusId;
       if (status) {
         const statuses = await taigaService.getTaskStatuses(projectId);
         statusId = findIdByName(statuses, status);
+        if (statusId === undefined) {
+          const available = statuses.map(item => item.name).join(', ');
+          return createErrorResponse(`Invalid status "${status}". Available statuses: ${available}`);
+        }
       }
 
       // Create the task
@@ -87,7 +91,7 @@ User Story: #${createdTask.user_story_extra_info?.ref} - ${createdTask.user_stor
  */
 export const listTasksTool = {
   name: 'listTasks',
-  description: 'List all tasks in a project',
+  description: 'List all tasks in a project with their reference number, global ID, status, and assignee. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -98,12 +102,12 @@ export const listTasksTool = {
       const tasks = await taigaService.listTasks(projectId);
 
       if (!tasks || tasks.length === 0) {
-        return createSuccessResponse('No tasks found in this project.');
+        return createSuccessResponse(RESPONSE_TEMPLATES.NO_TASKS);
       }
 
       const taskList = tasks.map(task => {
         const status = task.status_extra_info?.name || 'No status';
-        const assigned = task.assigned_users && task.assigned_users.length > 0 ? 'Assigned' : 'Unassigned';
+        const assigned = task.assigned_to ? 'Assigned' : 'Unassigned';
         return `- #${task.ref}: ${task.subject} (ID: ${task.id}, Status: ${status}, ${assigned})`;
       }).join('\n');
 
@@ -119,7 +123,7 @@ export const listTasksTool = {
  */
 export const getTaskTool = {
   name: 'getTask',
-  description: 'Get detailed information about a task',
+  description: 'Get one task: subject, description, status, assignee, parent user story, project, and dates. taskId is the global task ID shown by listTasks.',
   schema: {
     taskId: z.number().describe('Task ID')
   },
@@ -128,10 +132,7 @@ export const getTaskTool = {
     try {
       const task = await taigaService.getTask(taskId);
 
-      const assignedNames = task.assigned_users_extra_info
-        ?.map(u => formatUserName(u))
-        .filter(Boolean)
-        .join(', ') || 'Unassigned';
+      const assignedNames = formatUserName(task.assigned_to_extra_info) || 'Unassigned';
 
       const taskDetails = `Task Details:
 
@@ -158,7 +159,7 @@ Modified: ${new Date(task.modified_date).toLocaleString()}`;
  */
 export const editTaskTool = {
   name: 'editTask',
-  description: 'Update a task\'s subject, description, or status. Only provided fields are changed.',
+  description: 'Update a task\'s subject, description, or status. Only provided fields are changed. taskId is the global task ID shown by listTasks; status is a name from listTaskStatuses.',
   schema: {
     taskId: z.number().describe('Task ID'),
     subject: z.string().optional().describe('New subject'),
@@ -207,7 +208,7 @@ Status: ${getSafeValue(updatedTask.status_extra_info?.name)}`);
  */
 export const deleteTaskTool = {
   name: 'deleteTask',
-  description: 'Permanently delete a task. This action cannot be undone.',
+  description: 'Permanently delete a task. This action cannot be undone. taskId is the global task ID shown by listTasks.',
   schema: {
     taskId: z.number().describe('Task ID')
   },
@@ -232,7 +233,7 @@ Project: ${getSafeValue(task.project_extra_info?.name)}`);
  */
 export const listTaskStatusesTool = {
   name: 'listTaskStatuses',
-  description: 'List the task statuses available in a project, with their IDs',
+  description: 'List the task statuses available in a project, with their IDs. Status names are what createTask and editTask expect. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

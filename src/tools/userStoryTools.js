@@ -4,12 +4,11 @@
 
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
-import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES, STATUS_LABELS } from '../constants.js';
+import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES } from '../constants.js';
 import {
   resolveProjectId,
   findIdByName,
   formatUserStoryList,
-  formatDateTime,
   getSafeValue,
   formatUserName,
   formatTags,
@@ -34,7 +33,7 @@ export const listUserStoriesTool = {
       const userStories = await taigaService.listUserStories(projectId);
 
       if (userStories.length === 0) {
-        return createErrorResponse(RESPONSE_TEMPLATES.NO_USER_STORIES);
+        return createSuccessResponse(RESPONSE_TEMPLATES.NO_USER_STORIES);
       }
 
       const userStoriesText = `User Stories in Project:\n\n${formatUserStoryList(userStories)}`;
@@ -104,7 +103,7 @@ ${getSafeValue(userStory.description, 'No description')}
  */
 export const createUserStoryTool = {
   name: 'createUserStory',
-  description: 'Create a user story in a project. status is a status name (see listUserStoryStatuses); points is an estimate, either a number matching a project point value or a point name (e.g. "3", "1/2", "?" to leave unestimated). Returns the new story with its reference number and global ID.',
+  description: 'Create a user story in a project. projectIdentifier is the project ID or slug (see listProjects). status is a status name (see listUserStoryStatuses); points is an estimate, either a number matching a project point value or a point name (e.g. "3", "1/2", "?" to leave unestimated). Returns the new story with its reference number and global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     subject: z.string().describe('User story title/subject'),
@@ -170,7 +169,7 @@ Project: ${getSafeValue(createdStory.project_extra_info?.name)}`;
  */
 export const assignUserStoryToSprintTool = {
   name: 'assignUserStoryToSprint',
-  description: 'Assign a user story to a sprint (milestone), or unassign it. milestoneId is the global sprint ID (shown by listMilestones); pass "null" or omit it to remove the story from its sprint.',
+  description: 'Assign a user story to a sprint (milestone), or unassign it. userStoryId is the global user story ID shown by listUserStories; milestoneId is the global sprint ID shown by listMilestones; pass "null" or omit it to remove the story from its sprint.',
   schema: {
     userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
     milestoneId: z.union([z.number(), z.string()]).optional().describe('Sprint (milestone) ID, or "null" to unassign from the sprint'),
@@ -203,7 +202,7 @@ export const assignUserStoryToSprintTool = {
  */
 export const updateUserStoryStatusTool = {
   name: 'updateUserStoryStatus',
-  description: 'Change the status of a user story by status name (e.g. "New", "Ready", "In progress", "Done"). Use listUserStoryStatuses to see the valid names for the project.',
+  description: 'Change the status of a user story by status name (e.g. "New", "Ready", "In progress", "Done"). userStoryId is the global user story ID shown by listUserStories; use listUserStoryStatuses for valid names.',
   schema: {
     userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
     status: z.string().describe('Name of the target status (e.g., "New", "Ready", "In Progress", "Done")'),
@@ -253,7 +252,7 @@ User Story Details:
  */
 export const updateUserStoryTool = {
   name: 'updateUserStory',
-  description: 'Update a user story\'s subject, description, tags, or points. Only provided fields are changed. points replaces the estimate: pass a number (point value) or a point name (e.g. "3", "1/2"); pass "?" to mark the story as not estimated. Use listUserStoryStatuses/getUserStory to inspect the current state.',
+  description: 'Update a user story\'s subject, description, tags, or points. userStoryId is the global user story ID shown by listUserStories. Only provided fields are changed. points replaces the estimate: pass a number (point value) or a point name (e.g. "3", "1/2"); pass "?" to mark the story as not estimated.',
   schema: {
     userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
     subject: z.string().optional().describe('New subject'),
@@ -335,7 +334,7 @@ Project: ${getSafeValue(story.project_extra_info?.name)}`);
  */
 export const listUserStoryStatusesTool = {
   name: 'listUserStoryStatuses',
-  description: 'List the user story statuses available in a project, with their IDs. Status names are what create/update tools expect (e.g. "New", "In progress", "Done").',
+  description: 'List the user story statuses available in a project, with their IDs. Status names are what create/update tools expect (e.g. "New", "In progress", "Done"). projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },

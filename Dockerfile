@@ -8,7 +8,7 @@ RUN apk add --no-cache dumb-init
 # Dependencies stage
 FROM base AS deps
 COPY package*.json ./
-RUN npm ci --only=production && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Build stage
 FROM base AS build
@@ -22,14 +22,11 @@ FROM base AS production
 ENV NODE_ENV=production
 USER node
 
+COPY --chown=node:node package*.json ./
 COPY --chown=node:node --from=deps /app/node_modules ./node_modules
-COPY --chown=node:node . .
+COPY --chown=node:node src ./src
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD node -e "console.log('Health check passed')" || exit 1
-
-# Expose port for debugging (optional)
+# Expose the HTTP port (used only with MCP_TRANSPORT=http)
 EXPOSE 3000
 
 # Use dumb-init to handle signals properly

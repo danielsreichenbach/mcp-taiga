@@ -27,7 +27,7 @@ documents the fields, relationships, and tools for that type.
 - Every object has a global **id**. Use global IDs with get/update/delete
   tools.
 - Projects also number their items with a per-project **ref** (e.g. #1,
-  #2). Issue and task refs share one counter per project. Issue tools
+  #2). All work-item types share one ref counter per project. Issue tools
   accept "#ref" together with a projectIdentifier, or a bare number
   (resolved as ref first, then as global ID).
 
@@ -57,7 +57,8 @@ A project is the container for all other objects.
 
 ## Fields
 
-- id: global project ID. Also accepted as projectIdentifier everywhere.
+- id: global project ID. Accepted as projectIdentifier by the project-scoped
+  tools that take projectIdentifier.
 - name, slug, description
 - owner: user ID of the project owner
 - is_private: boolean
@@ -131,7 +132,7 @@ Issues are bugs, questions, and enhancements tracked in a project.
 ## Fields
 
 - id: global ID
-- ref: per-project reference number; shares the counter with tasks
+- ref: per-project reference number; shared by all work-item types
 - project: project ID
 - subject, description
 - status: issue status (e.g. New, In progress, Ready for test, Closed,
@@ -170,7 +171,7 @@ Tasks are the work items under a user story.
 ## Fields
 
 - id: global ID
-- ref: per-project reference number; shares the counter with issues
+- ref: per-project reference number; shared by all work-item types
 - project: project ID
 - user_story: global ID of the parent user story (required)
 - subject, description
@@ -269,13 +270,17 @@ Project documentation pages with markdown content.
 - slug: unique within the project; identifies the page in get/update
 - project: project ID
 - content: markdown text
-- watchers: array of user IDs
-- owner: user ID
+- owner: user ID of the creator
+- last_modifier: user ID of the last editor, or null
+- total_watchers: number of users who watch the page
+- is_watcher: whether the current user watches the page
 - version: optimistic locking counter (tools handle it automatically)
 
 ## Notes
 
 - Wiki listings are paginated (30 per page); tools fetch all pages.
+- The payload has no watchers array; watcher IDs come from
+  GET /wiki/{id}/watchers.
 
 ## Tools
 
@@ -382,19 +387,22 @@ Attachments are files linked to an issue, user story, or task.
 ## Fields
 
 - id: attachment ID
-- name, size, url
+- name, size, url, attached_file
+- description (optional), created_date, modified_date
+- is_deprecated, from_comment
 - owner: user ID of the uploader
-- referenced_to: issue, user_story, or task
 - object_id: ID of the referenced item
 - project: project ID
 
 ## Endpoints
 
-- Upload: multipart POST to /{item_type}/attachments (issue, user_story,
-  task) with project, referenced_to, object_id, and attached_file.
-- There is no global attachment lookup endpoint. Delete must use the
-  endpoint of the matching item type; Taiga rejects a delete through the
-  wrong type with 403. deleteAttachment probes the three types in turn.
+- Upload: multipart POST to /{item_type}/attachments (issues, userstories,
+  tasks) with project, object_id, and attached_file. description is
+  optional.
+- There is no global attachment lookup endpoint. Detail, download, and
+  delete must use the endpoint of the matching item type; Taiga rejects a
+  delete through the wrong type with 403. The attachment tools probe the
+  typed endpoints in turn.
 
 ## Tools
 

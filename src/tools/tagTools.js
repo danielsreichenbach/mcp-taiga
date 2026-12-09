@@ -14,7 +14,7 @@ const taigaService = new TaigaService();
  */
 export const listProjectTagsTool = {
   name: 'listProjectTags',
-  description: 'List the tags defined in a project with their colors',
+  description: 'List the tags defined in a project with their colors. projectIdentifier is the project ID or slug (see listProjects).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -42,7 +42,7 @@ export const listProjectTagsTool = {
  */
 export const createProjectTagTool = {
   name: 'createProjectTag',
-  description: 'Create a tag in a project',
+  description: 'Create a tag in a project. projectIdentifier is the project ID or slug; tag is the new name; color is an optional hex code.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     tag: z.string().describe('Tag name'),
@@ -68,7 +68,7 @@ export const createProjectTagTool = {
  */
 export const editProjectTagTool = {
   name: 'editProjectTag',
-  description: 'Rename or recolor a project tag',
+  description: 'Rename or recolor a project tag. projectIdentifier is the project ID or slug; fromTag is the current name; toTag and color are optional.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     fromTag: z.string().describe('Current tag name'),
@@ -100,7 +100,7 @@ export const editProjectTagTool = {
  */
 export const deleteProjectTagTool = {
   name: 'deleteProjectTag',
-  description: 'Delete a tag definition from a project',
+  description: 'Delete a tag definition from a project. projectIdentifier is the project ID or slug; tag is the tag name (see listProjectTags).',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug'),
     tag: z.string().describe('Tag name')

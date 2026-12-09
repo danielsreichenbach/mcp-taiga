@@ -11,7 +11,7 @@ This directory contains the test suites for Taiga MCP Server.
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
 | `npm run test:basic` | `mcpTest.js` | No |
-| `npm run test:pagination` | `paginationTest.js` | No |
+| `npm run test:pagination` | `paginationTest.js` | No (mock) / Yes (live, needs credentials) |
 | `npm run test:integration` | `integration.js` | Yes (Taiga credentials) |
 | `npm run test:full` | `mcpTest.js` + `integration.js` (via `runTests.js`) | Yes |
 
@@ -81,8 +81,9 @@ Tests `src/logger.js`:
 
 ### `paginationTest.js` — pagination tests
 
-Tests `fetchAllPaginated()` and the list operations that use it. Taiga uses
-header-based pagination (`X-Taiga-Next`).
+Tests `fetchAllPaginated()` with mocks and against the live list endpoints.
+Taiga uses header-based pagination (`X-Pagination-Next`). The mock tests run
+without credentials; the live tests are skipped when credentials are missing.
 
 ### `mcpTest.js` — MCP protocol tests
 

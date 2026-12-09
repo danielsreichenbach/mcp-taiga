@@ -2,7 +2,7 @@
  * Query Executor for Advanced Search
  */
 
-import { OPERATORS, TIME_KEYWORDS } from './queryGrammar.js';
+import { OPERATORS } from './queryGrammar.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('query');
@@ -19,6 +19,8 @@ export class QueryExecutor {
    * @returns {Array} filtered results
    */
   async execute(query, projectId) {
+    const startedAt = Date.now();
+
     try {
       // Fetch data based on query type
       let data = await this.fetchData(query.type, projectId);
@@ -27,8 +29,11 @@ export class QueryExecutor {
       // not part of the list response) via Taiga's full-text search endpoint.
       const remoteMatches = await this.resolveRemoteFilters(query, projectId);
       
-      // Apply filters
-      if (query.filters && query.filters.length > 0) {
+      // Apply filters. The expression tree carries grouping and mixed logic;
+      // the flat filter list is the legacy fallback.
+      if (query.expression) {
+        data = this.applyExpression(data, query.expression, remoteMatches);
+      } else if (query.filters && query.filters.length > 0) {
         data = this.applyFilters(data, query.filters, query.logic, remoteMatches);
       }
       
@@ -51,7 +56,7 @@ export class QueryExecutor {
         results: data,
         total: data.length,
         query: query,
-        executionTime: Date.now()
+        executionTime: Date.now() - startedAt
       };
       
     } catch (error) {
@@ -95,6 +100,34 @@ export class QueryExecutor {
   }
 
   /**
+   * Apply a boolean expression tree. This is the path used by execute();
+   * applyFilters() remains for flat, single-operator callers.
+   */
+  applyExpression(data, expression, remoteMatches = null) {
+    return data.filter(item => this.matchExpression(item, expression, remoteMatches));
+  }
+
+  matchExpression(item, node, remoteMatches = null) {
+    if (!node) return true;
+
+    switch (node.type) {
+      case 'filter':
+        // The tree handles NOT nodes, so do not apply filter.negated again.
+        return this.matchFilter(item, node.filter, remoteMatches, false);
+      case 'and':
+        return this.matchExpression(item, node.left, remoteMatches) &&
+          this.matchExpression(item, node.right, remoteMatches);
+      case 'or':
+        return this.matchExpression(item, node.left, remoteMatches) ||
+          this.matchExpression(item, node.right, remoteMatches);
+      case 'not':
+        return !this.matchExpression(item, node.operand, remoteMatches);
+      default:
+        return true;
+    }
+  }
+
+  /**
    * Resolve filters for fields the list payload does not carry.
    * The issue/user story/task list endpoints omit `description`, so those
    * filters are matched server-side via Taiga's full-text search endpoint,
@@ -128,14 +161,14 @@ export class QueryExecutor {
    * Match a single filter, honoring the negated flag and server-resolved
    * filters
    */
-  matchFilter(item, filter, remoteMatches = null) {
+  matchFilter(item, filter, remoteMatches = null, applyNegation = true) {
     let result;
     if (remoteMatches && remoteMatches.has(filter)) {
       result = remoteMatches.get(filter).has(item.id);
     } else {
       result = this.evaluateFilter(item, filter);
     }
-    return filter.negated ? !result : result;
+    return applyNegation && filter.negated ? !result : result;
   }
 
   /**
@@ -163,6 +196,9 @@ export class QueryExecutor {
       
       case OPERATORS.LESS_EQUAL:
         return this.compareLess(itemValue, value, true);
+
+      case OPERATORS.RANGE:
+        return this.compareRange(itemValue, value);
       
       case OPERATORS.CONTAINS:
         return this.compareContains(itemValue, value);
@@ -348,6 +384,37 @@ export class QueryExecutor {
   }
 
   /**
+   * Inclusive range comparison for values parsed as { range: [start, end] }.
+   * Numeric ranges are tried first, then dates, then plain strings.
+   */
+  compareRange(itemValue, queryValue) {
+    if (Array.isArray(itemValue)) {
+      return itemValue.some(value => this.compareRange(value, queryValue));
+    }
+    if (!queryValue || !Array.isArray(queryValue.range)) return false;
+
+    const [start, end] = queryValue.range;
+    const numericItem = this.toNumeric(itemValue);
+    const numericStart = this.toNumeric(start);
+    const numericEnd = this.toNumeric(end);
+
+    if (numericItem !== null && numericStart !== null && numericEnd !== null) {
+      return numericItem >= numericStart && numericItem <= numericEnd;
+    }
+
+    const dateItem = this.toDate(itemValue);
+    const dateStart = this.toDate(start);
+    const dateEnd = this.toDate(end);
+
+    if (dateItem && dateStart && dateEnd) {
+      return dateItem >= dateStart && dateItem <= dateEnd;
+    }
+
+    const textItem = String(itemValue);
+    return textItem >= String(start) && textItem <= String(end);
+  }
+
+  /**
    * Contains comparison
    */
   compareContains(itemValue, queryValue) {
@@ -514,17 +581,6 @@ export class QueryExecutor {
     }));
   }
 
-  /**
-   * Get query execution statistics
-   */
-  getExecutionStats(startTime, endTime, originalCount, filteredCount) {
-    return {
-      executionTime: endTime - startTime,
-      originalCount,
-      filteredCount,
-      reductionPercentage: Math.round((1 - filteredCount / originalCount) * 100)
-    };
-  }
 }
 
 export default QueryExecutor;

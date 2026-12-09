@@ -84,13 +84,6 @@ export const OPERATORS = {
   EMPTY: 'empty'        // tags:empty
 };
 
-// Logic operators
-export const LOGIC_OPERATORS = {
-  AND: 'AND',
-  OR: 'OR', 
-  NOT: 'NOT'
-};
-
 // Sort directions
 export const SORT_DIRECTIONS = {
   ASC: 'ASC',
@@ -115,65 +108,22 @@ export const TIME_KEYWORDS = {
   '90d': () => new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
 };
 
-// Status enum values (based on actual Taiga statuses)
+// Default status values. Projects can rename or add statuses, so these are
+// hints only; the value check logs instead of rejecting.
 export const STATUS_VALUES = {
-  ISSUE: ['new', 'in-progress', 'ready-for-test', 'closed', 'needs-info', 'rejected'],
-  USER_STORY: ['new', 'in-progress', 'ready-for-test', 'done'],
+  ISSUE: ['new', 'in-progress', 'ready-for-test', 'closed', 'needs-info', 'rejected', 'postponed'],
+  USER_STORY: ['new', 'ready', 'in-progress', 'ready-for-test', 'done', 'archived'],
   TASK: ['new', 'in-progress', 'ready-for-test', 'closed']
 };
 
-// Priority enum values
-export const PRIORITY_VALUES = ['low', 'normal', 'high', 'urgent'];
+// Default priority values (project-dependent)
+export const PRIORITY_VALUES = ['low', 'normal', 'high'];
 
-// Type enum values
-export const TYPE_VALUES = ['bug', 'feature', 'enhancement', 'task', 'story'];
+// Default issue type values (project-dependent)
+export const TYPE_VALUES = ['bug', 'question', 'enhancement'];
 
-// Severity enum values  
-export const SEVERITY_VALUES = ['minor', 'normal', 'important', 'critical'];
-
-// Query syntax examples
-export const QUERY_EXAMPLES = {
-  basic: [
-    'status:open',
-    'priority:high', 
-    'assignee:john',
-    'type:bug'
-  ],
-  
-  comparison: [
-    'points:>=5',
-    'created:>2024-01-01',
-    'updated:<7d',
-    'ref:>100'
-  ],
-  
-  text_search: [
-    'subject:contains:"login"',
-    'description:*API*',
-    'subject:~"bug"',
-    'tags:frontend'
-  ],
-  
-  logical: [
-    'status:open AND priority:high',
-    'type:bug OR type:feature', 
-    'NOT status:closed',
-    '(status:open OR status:in-progress) AND assignee:john'
-  ],
-  
-  advanced: [
-    'status:open AND priority:high AND created:>7d',
-    'assignee:john AND (type:bug OR priority:urgent)',
-    'tags:frontend AND points:3..8 AND status:!=done',
-    'milestone:"Sprint 3" AND updated:this_week'
-  ],
-  
-  sorting: [
-    'status:open ORDER BY priority DESC',
-    'assignee:john ORDER BY created ASC',
-    'type:bug ORDER BY updated DESC LIMIT 10'
-  ]
-};
+// Default severity values (project-dependent)
+export const SEVERITY_VALUES = ['wishlist', 'minor', 'normal', 'important', 'critical'];
 
 // Helper functions
 function getThisWeekStart() {
@@ -239,13 +189,11 @@ export const VALIDATION_RULES = {
 export default {
   FIELD_TYPES,
   OPERATORS,
-  LOGIC_OPERATORS,
   SORT_DIRECTIONS,
   TIME_KEYWORDS,
   STATUS_VALUES,
   PRIORITY_VALUES,
   TYPE_VALUES,
   SEVERITY_VALUES,
-  QUERY_EXAMPLES,
   VALIDATION_RULES
 };

@@ -1,4 +1,4 @@
-import { createAuthenticatedClient, getAuthToken, isAuthConfigured } from './taigaAuth.js';
+import { createAuthenticatedClient, hasAuthToken, isAuthConfigured } from './taigaAuth.js';
 import { API_ENDPOINTS, ERROR_MESSAGES } from './constants.js';
 import { fetchAllPaginated } from './pagination.js';
 import { createLogger } from './logger.js';
@@ -35,7 +35,14 @@ export function describeTaigaError(error, fallback) {
   let message = fallback;
   if (detail && detail !== fallback) message += `: ${detail}`;
   if (status) message += ` (HTTP ${status})`;
-  return new Error(message);
+
+  // Preserve the HTTP response so callers can still branch on 404/403 after
+  // the service has wrapped the error.
+  const described = new Error(message);
+  if (status !== undefined) described.status = status;
+  if (error?.response) described.response = error.response;
+  if (error instanceof Error) described.cause = error;
+  return described;
 }
 
 /**
@@ -48,7 +55,7 @@ export class TaigaService {
    */
   isAuthenticated() {
     try {
-      return isAuthConfigured();
+      return isAuthConfigured() || hasAuthToken();
     } catch (error) {
       return false;
     }
@@ -110,7 +117,9 @@ export class TaigaService {
   async getProjectBySlug(slug, { silent = false } = {}) {
     try {
       const client = await createAuthenticatedClient();
-      const response = await client.get(`/projects/by_slug?slug=${slug}`);
+      const response = await client.get('/projects/by_slug', {
+        params: { slug }
+      });
       return response.data;
     } catch (error) {
       if (!silent) {
@@ -927,21 +936,6 @@ export class TaigaService {
   }
 
   /**
-   * Get current user ID
-   * @returns {Promise<number>} - Current user ID
-   */
-  async getCurrentUserId() {
-    try {
-      const client = await createAuthenticatedClient();
-      const response = await client.get(API_ENDPOINTS.USERS_ME);
-      return response.data.id;
-    } catch (error) {
-      logger.error('Failed to get current user:', error.message);
-      throw describeTaigaError(error, 'Failed to get current user from Taiga');
-    }
-  }
-
-  /**
    * Get item endpoint based on type
    * @private
    */
@@ -1013,7 +1007,6 @@ export class TaigaService {
       
       // Get authenticated client to ensure we have a valid token
       const client = await createAuthenticatedClient();
-      const token = await getAuthToken();
       
       // Get attachment endpoint based on item type
       const endpoint = this.getAttachmentEndpoint(itemType);
@@ -1041,9 +1034,12 @@ export class TaigaService {
       const formData = new FormData();
       formData.append('object_id', itemId.toString());
       
-      // Append file buffer - use a simpler format
-      // Some versions of form-data may be sensitive to the third argument format
-      formData.append('attached_file', fileBuffer, fileName);
+      // Append the file with its detected or supplied content type.
+      const contentType = mimeType || this.detectMimeType(fileName);
+      formData.append('attached_file', fileBuffer, {
+        filename: fileName,
+        contentType
+      });
       
       if (description) {
         formData.append('description', description);
@@ -1092,7 +1088,7 @@ export class TaigaService {
   }
 
   /**
-   * Upload attachment from file path (legacy method for backward compatibility)
+   * Upload an attachment by reading a local file path
    * @param {string} itemType - Type of item ('issue', 'user_story', 'task')
    * @param {number} itemId - ID of the item
    * @param {string} filePath - Path to the file to upload
@@ -1111,30 +1107,43 @@ export class TaigaService {
         throw new Error(`Invalid file path: ${filePath}`);
       }
       
-      // Check if file exists - try multiple path resolution strategies
+      // Check if file exists - try multiple path resolution strategies.
+      // In HTTP mode the service is shared, so only the configured upload
+      // directory is searchable.
+      const httpMode = process.env.MCP_TRANSPORT === 'http';
+      const uploadRoot = path.default.resolve(
+        process.env.MCP_ATTACHMENT_UPLOAD_DIR || process.cwd()
+      );
       let absolutePath;
       let fileExists = false;
-      
-      if (path.default.isAbsolute(filePath)) {
-        // If already absolute, use as-is
+      let searchedPaths;
+
+      if (httpMode) {
+        absolutePath = path.default.isAbsolute(filePath)
+          ? path.default.resolve(filePath)
+          : path.default.resolve(uploadRoot, filePath);
+        const relative = path.default.relative(uploadRoot, absolutePath);
+        if (relative === '..' || relative.startsWith(`..${path.default.sep}`) || path.default.isAbsolute(relative)) {
+          throw new Error(
+            `Upload path must stay under ${uploadRoot} when MCP_TRANSPORT=http`
+          );
+        }
+        searchedPaths = [absolutePath];
+        fileExists = fs.default.existsSync(absolutePath);
+      } else if (path.default.isAbsolute(filePath)) {
         absolutePath = filePath;
+        searchedPaths = [filePath];
         fileExists = fs.default.existsSync(absolutePath);
       } else {
-        // For relative paths, try different resolution strategies
         const os = await import('os');
         const homeDir = process.env.HOME || process.env.USERPROFILE || os.default.homedir();
-        const possiblePaths = [
-          // 1. Relative to current working directory
+        searchedPaths = [
           path.default.resolve(process.cwd(), filePath),
-          // 2. Relative to user's home directory
           path.default.resolve(homeDir, filePath),
-          // 3. Relative to Desktop (common location for downloaded files)
           path.default.resolve(homeDir, 'Desktop', filePath),
-          // 4. Relative to Downloads (another common location)
           path.default.resolve(homeDir, 'Downloads', filePath)
         ];
-        
-        for (const tryPath of possiblePaths) {
+        for (const tryPath of searchedPaths) {
           if (fs.default.existsSync(tryPath)) {
             absolutePath = tryPath;
             fileExists = true;
@@ -1142,18 +1151,8 @@ export class TaigaService {
           }
         }
       }
-      
+
       if (!fileExists) {
-        const os = await import('os');
-        const homeDir = process.env.HOME || process.env.USERPROFILE || os.default.homedir();
-        const searchedPaths = path.default.isAbsolute(filePath) 
-          ? [filePath]
-          : [
-              path.default.resolve(process.cwd(), filePath),
-              path.default.resolve(homeDir, filePath),
-              path.default.resolve(homeDir, 'Desktop', filePath),
-              path.default.resolve(homeDir, 'Downloads', filePath)
-            ];
         throw new Error(`File not found. Searched paths:\n${searchedPaths.join('\n')}`);
       }
       
@@ -1234,24 +1233,64 @@ export class TaigaService {
       const fs = await import('fs');
       const path = await import('path');
       
-      // First get attachment details
-      const attachmentResponse = await client.get(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
-      const attachment = attachmentResponse.data;
+      // Taiga scopes attachment detail endpoints by item type. Probe all
+      // three, like deleteAttachment does.
+      const detailEndpoints = [
+        API_ENDPOINTS.ISSUE_ATTACHMENTS,
+        API_ENDPOINTS.USERSTORY_ATTACHMENTS,
+        API_ENDPOINTS.TASK_ATTACHMENTS
+      ];
+      let attachment = null;
+      let lookupError = null;
+      for (const endpoint of detailEndpoints) {
+        try {
+          const response = await client.get(`${endpoint}/${attachmentId}`);
+          attachment = response.data;
+          break;
+        } catch (error) {
+          lookupError = error;
+        }
+      }
+      if (!attachment) {
+        throw lookupError || new Error(`Attachment #${attachmentId} not found`);
+      }
+
+      // Determine save path
+      const filename = attachment.name || `attachment_${attachmentId}`;
+      const downloadRoot = path.default.resolve(
+        process.env.MCP_ATTACHMENT_DOWNLOAD_DIR || process.cwd()
+      );
+      let savedPath;
+      if (downloadPath) {
+        savedPath = path.default.isAbsolute(downloadPath)
+          ? path.default.resolve(downloadPath)
+          : path.default.resolve(downloadRoot, downloadPath);
+      } else {
+        savedPath = path.default.join(downloadRoot, filename);
+      }
+
+      if (process.env.MCP_TRANSPORT === 'http') {
+        const relative = path.default.relative(downloadRoot, savedPath);
+        if (relative === '..' || relative.startsWith(`..${path.default.sep}`) || path.default.isAbsolute(relative)) {
+          throw new Error(
+            `Download path must stay under ${downloadRoot} when MCP_TRANSPORT=http`
+          );
+        }
+      }
       
-      // Download the file
+      // Download the file only after the save path is validated.
       const fileResponse = await client.get(attachment.url, {
         responseType: 'stream'
       });
-      
-      // Determine save path
-      const filename = attachment.name || `attachment_${attachmentId}`;
-      const savedPath = downloadPath || path.default.join(process.cwd(), filename);
-      
-      // Save file
+
+      // Save file. Attach all listeners before piping so early stream errors
+      // reject the promise.
       const writer = fs.default.createWriteStream(savedPath);
-      fileResponse.data.pipe(writer);
-      
+      const fileStream = fileResponse.data;
+
       return new Promise((resolve, reject) => {
+        fileStream.on('error', reject);
+        writer.on('error', reject);
         writer.on('finish', () => {
           resolve({
             filename,
@@ -1259,7 +1298,7 @@ export class TaigaService {
             size: attachment.size
           });
         });
-        writer.on('error', reject);
+        fileStream.pipe(writer);
       });
     } catch (error) {
       logger.error('Failed to download attachment:', error.message);

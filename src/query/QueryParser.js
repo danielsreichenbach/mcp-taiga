@@ -2,23 +2,28 @@
  * Advanced Query Parser for Taiga MCP Server
  */
 
-import { 
-  OPERATORS, 
-  LOGIC_OPERATORS, 
+import {
+  OPERATORS,
   SORT_DIRECTIONS,
   TIME_KEYWORDS,
-  VALIDATION_RULES,
-  FIELD_TYPES
+  VALIDATION_RULES
 } from './queryGrammar.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('query');
 
+// Clause tokens end the boolean expression. They may only appear once, after
+// the filters.
+const CLAUSE_TOKENS = new Set(['ORDER_BY', 'LIMIT', 'GROUP_BY']);
+
 export class QueryParser {
   constructor() {
     this.tokens = [];
     this.position = 0;
-    this.negateNext = false;
+    this.expressionTokens = [];
+    this.expressionPosition = 0;
+    this.dataType = 'ISSUE';
+    this.currentQuery = null;
   }
 
   /**
@@ -32,31 +37,74 @@ export class QueryParser {
       throw new Error('Query string cannot be empty');
     }
 
-    this.tokens = this.tokenize(queryString);
-    this.position = 0;
-    this.negateNext = false;
-    this.dataType = type;
+    const tokens = this.tokenize(queryString);
 
     // A query that yields no tokens (e.g. whitespace only) would otherwise
     // parse into zero filters and silently return every item.
-    if (this.tokens.length === 0) {
+    if (tokens.length === 0) {
       throw new Error('Query string cannot be empty');
     }
 
+    this.dataType = type;
     const query = {
       filters: [],
       logic: 'AND',
+      expression: null,
       orderBy: null,
       limit: null,
       groupBy: null,
-      type: type
+      type
     };
+    this.currentQuery = query;
 
     try {
-      this.parseExpression(query);
+      const clauseIndex = tokens.findIndex((token) => CLAUSE_TOKENS.has(token.type));
+      const expressionTokens = clauseIndex === -1 ? tokens : tokens.slice(0, clauseIndex);
+      const clauseTokens = clauseIndex === -1 ? [] : tokens.slice(clauseIndex);
+
+      if (expressionTokens.length === 0) {
+        throw new Error('Query must contain at least one filter');
+      }
+
+      this.expressionTokens = expressionTokens;
+      this.expressionPosition = 0;
+      query.expression = this.parseOrExpression();
+
+      if (this.expressionPosition < expressionTokens.length) {
+        throw new Error(
+          `Unexpected token: ${this.describeToken(expressionTokens[this.expressionPosition])}`
+        );
+      }
+
+      // The flat filter list keeps the legacy contract for callers that use
+      // applyFilters(); the expression tree carries the real boolean shape.
+      this.assignNegation(query.expression, false);
+      query.logic = this.expressionLogic(query.expression);
+
+      this.tokens = clauseTokens;
+      this.position = 0;
+      while (this.position < this.tokens.length) {
+        const token = this.tokens[this.position];
+        switch (token.type) {
+          case 'ORDER_BY':
+            this.parseOrderBy(query);
+            break;
+          case 'LIMIT':
+            this.parseLimit(query);
+            break;
+          case 'GROUP_BY':
+            this.parseGroupBy(query);
+            break;
+          default:
+            throw new Error(`Unexpected token: ${this.describeToken(token)}`);
+        }
+      }
+
       return query;
     } catch (error) {
       throw new Error(`Query parsing error: ${error.message}`);
+    } finally {
+      this.currentQuery = null;
     }
   }
 
@@ -194,76 +242,177 @@ export class QueryParser {
   }
 
   /**
-   * Parse expression
+   * OR has the lowest precedence; AND binds tighter; NOT binds tightest.
    */
-  parseExpression(query) {
-    while (this.position < this.tokens.length) {
-      const token = this.tokens[this.position];
+  parseOrExpression() {
+    let left = this.parseAndExpression();
 
-      switch (token.type) {
-        case 'FIELD_QUERY':
-          this.parseFieldQuery(query, token);
-          break;
-        case 'LOGIC':
-          this.parseLogicOperator(query, token);
-          break;
-        case 'ORDER_BY':
-          this.parseOrderBy(query);
-          break;
-        case 'LIMIT':
-          this.parseLimit(query);
-          break;
-        case 'GROUP_BY':
-          this.parseGroupBy(query);
-          break;
-        case 'PAREN':
-          this.parseParentheses(query, token);
-          break;
-        default:
-          // Unrecognized input (e.g. Taiga UI syntax like subject~"x") lands
-          // here as a VALUE token. Skipping it would silently return
-          // unfiltered results; fail loudly instead.
-          throw new Error(
-            `Unexpected token: ${token.value}. Use the grammar field:operator:value, e.g. subject:contains:"text" or subject:~"text"`
-          );
-      }
+    while (this.peekLogic('OR')) {
+      this.consumeExpressionToken();
+      const right = this.parseAndExpression();
+      left = { type: 'or', left, right };
     }
+
+    return left;
+  }
+
+  parseAndExpression() {
+    let left = this.parseNotExpression();
+
+    while (true) {
+      if (this.peekLogic('AND')) {
+        this.consumeExpressionToken();
+      } else if (!this.startsPrimary(this.peekExpressionToken())) {
+        break;
+      }
+
+      const right = this.parseNotExpression();
+      left = { type: 'and', left, right };
+    }
+
+    return left;
+  }
+
+  parseNotExpression() {
+    if (this.peekLogic('NOT')) {
+      this.consumeExpressionToken();
+      return { type: 'not', operand: this.parseNotExpression() };
+    }
+
+    return this.parsePrimaryExpression();
+  }
+
+  parsePrimaryExpression() {
+    const token = this.peekExpressionToken();
+
+    if (!token) {
+      throw new Error('Unexpected end of query');
+    }
+
+    if (token.type === 'PAREN' && token.value === '(') {
+      this.consumeExpressionToken();
+      const expression = this.parseOrExpression();
+      const closing = this.peekExpressionToken();
+
+      if (!closing || closing.type !== 'PAREN' || closing.value !== ')') {
+        throw new Error('Unbalanced parentheses');
+      }
+
+      this.consumeExpressionToken();
+      return expression;
+    }
+
+    if (token.type === 'FIELD_QUERY') {
+      this.consumeExpressionToken();
+      return { type: 'filter', filter: this.buildFilter(token) };
+    }
+
+    throw new Error(`Unexpected token: ${this.describeToken(token)}`);
   }
 
   /**
-   * Parse field query
+   * Validate one field query and add its filter to the flat list.
    */
-  parseFieldQuery(query, token) {
+  buildFilter(token) {
     const { field, operator, value } = token;
 
-    // Validate field
     if (!VALIDATION_RULES.isValidField(field, this.dataType)) {
       throw new Error(`Invalid field: ${field}`);
     }
 
-    // Normalize operator
     let normalizedOperator = this.normalizeOperator(operator);
-    
-    // Validate operator
+
+    // Range values are parsed into { range: [start, end] } and need the
+    // dedicated range operator, not equality.
+    if (value && typeof value === 'object' && Array.isArray(value.range)) {
+      normalizedOperator = OPERATORS.RANGE;
+    }
+
     if (!VALIDATION_RULES.isValidOperator(normalizedOperator)) {
       throw new Error(`Invalid operator: ${operator}`);
     }
 
-    // Validate value
     if (!VALIDATION_RULES.isValidValue(field, value, this.dataType)) {
       logger.debug(`The value for field ${field} may be invalid: ${value}`);
     }
 
-    query.filters.push({
+    const filter = {
       field,
       operator: normalizedOperator,
       value,
       originalOperator: operator,
-      negated: this.negateNext
-    });
-    this.negateNext = false;
+      negated: false
+    };
+    this.currentQuery.filters.push(filter);
+    return filter;
+  }
 
-    this.position++;
+  peekExpressionToken() {
+    return this.expressionTokens[this.expressionPosition];
+  }
+
+  consumeExpressionToken() {
+    const token = this.expressionTokens[this.expressionPosition];
+    this.expressionPosition++;
+    return token;
+  }
+
+  peekLogic(operator) {
+    const token = this.peekExpressionToken();
+    return Boolean(token) && token.type === 'LOGIC' && token.operator === operator;
+  }
+
+  startsPrimary(token) {
+    return Boolean(token) && (
+      token.type === 'FIELD_QUERY' ||
+      (token.type === 'PAREN' && token.value === '(') ||
+      (token.type === 'LOGIC' && token.operator === 'NOT')
+    );
+  }
+
+  describeToken(token) {
+    if (!token) return 'end of query';
+    return token.value ?? token.field ?? token.operator ?? token.type;
+  }
+
+  /**
+   * Set each filter's legacy negated flag from the number of NOT ancestors.
+   */
+  assignNegation(node, negated) {
+    if (!node) return;
+
+    if (node.type === 'filter') {
+      node.filter.negated = negated;
+    } else if (node.type === 'not') {
+      this.assignNegation(node.operand, !negated);
+    } else if (node.type === 'and' || node.type === 'or') {
+      this.assignNegation(node.left, negated);
+      this.assignNegation(node.right, negated);
+    }
+  }
+
+  /**
+   * Summarize the expression for the legacy logic field and validateQuery.
+   */
+  expressionLogic(node) {
+    const operators = new Set();
+    this.collectLogicOperators(node, operators);
+
+    if (operators.has('AND') && operators.has('OR')) return 'MIXED';
+    if (operators.has('OR')) return 'OR';
+    return 'AND';
+  }
+
+  collectLogicOperators(node, operators) {
+    if (!node) return;
+
+    if (node.type === 'and' || node.type === 'or') {
+      operators.add(node.type.toUpperCase());
+      this.collectLogicOperators(node.left, operators);
+      this.collectLogicOperators(node.right, operators);
+    } else if (node.type === 'not') {
+      this.collectLogicOperators(node.operand, operators);
+    }
   }
 
   /**
@@ -289,19 +438,6 @@ export class QueryParser {
       default:
         return operator;
     }
-  }
-
-  /**
-   * Parse logic operator
-   */
-  parseLogicOperator(query, token) {
-    if (token.operator === 'AND' || token.operator === 'OR') {
-      query.logic = token.operator;
-    } else if (token.operator === 'NOT') {
-      // Negate the next field query
-      this.negateNext = true;
-    }
-    this.position++;
   }
 
   /**
@@ -359,15 +495,6 @@ export class QueryParser {
       query.groupBy = fieldToken.value || fieldToken.field;
       this.position++;
     }
-  }
-
-  /**
-   * Parse parentheses (used for logic grouping)
-   */
-  parseParentheses(query, token) {
-    // Simplified handling: skip parentheses for now
-    // A full implementation would need to handle nested logic expressions
-    this.position++;
   }
 
   /**

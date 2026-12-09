@@ -9,8 +9,7 @@ import {
   resolveProjectId,
   createErrorResponse,
   createSuccessResponse,
-  formatDateTime,
-  getSafeValue
+  formatDateTime
 } from '../utils.js';
 
 const taigaService = new TaigaService();
@@ -95,7 +94,7 @@ export const addCommentTool = {
       const entry = historyComments.find(c => c.comment === comment) || historyComments[0];
 
       // Format the response
-      const result = entry ? formatCommentResponse(entry, 'added') : 'Comment added.';
+      const result = entry ? formatCommentResponse(entry) : 'Comment added.';
       return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_ADDED}\n\n${result}`);
       
     } catch (error) {
@@ -150,7 +149,7 @@ export const listCommentsTool = {
  */
 export const editCommentTool = {
   name: 'editComment',
-  description: 'Edit the text of an existing comment. commentId is the UUID shown by listComments.',
+  description: 'Edit the text of an existing comment. itemType and itemId identify the item; commentId is the UUID shown by listComments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
     itemId: z.number().describe('ID of the item the comment belongs to'),
@@ -178,7 +177,7 @@ export const editCommentTool = {
  */
 export const deleteCommentTool = {
   name: 'deleteComment',
-  description: 'Delete a comment. commentId is the UUID shown by listComments. Taiga soft-deletes comments.',
+  description: 'Delete a comment. itemType and itemId identify the item; commentId is the UUID shown by listComments. Taiga soft-deletes comments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
     itemId: z.number().describe('ID of the item the comment belongs to'),
@@ -244,12 +243,12 @@ function formatCommentsList(comments, itemType, itemId) {
 /**
  * Format a single comment response
  */
-function formatCommentResponse(response, action) {
+function formatCommentResponse(response) {
   const user = response.user?.name || response.user?.full_name || response.user?.username || 'Unknown user';
   const createdDate = formatDateTime(response.created_at);
   const commentText = response.comment || 'No content';
   
-  let output = `**Comment ${action === 'added' ? 'added' : 'edited'}**\n\n`;
+  let output = `**Comment added**\n\n`;
   output += `User: ${user}\n`;
   output += `Time: ${createdDate}\n`;
   output += `Content: ${commentText}\n`;
@@ -258,14 +257,4 @@ function formatCommentResponse(response, action) {
   }
   
   return output;
-}
-
-/**
- * Register comment system tools
- */
-export function registerCommentTools(server) {
-  server.tool(addCommentTool.name, addCommentTool.schema, addCommentTool.handler);
-  server.tool(listCommentsTool.name, listCommentsTool.schema, listCommentsTool.handler);
-  server.tool(editCommentTool.name, editCommentTool.schema, editCommentTool.handler);
-  server.tool(deleteCommentTool.name, deleteCommentTool.schema, deleteCommentTool.handler);
 }

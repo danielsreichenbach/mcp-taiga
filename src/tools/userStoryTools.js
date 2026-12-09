@@ -57,6 +57,18 @@ export const getUserStoryTool = {
     try {
       const userStory = await taigaService.getUserStory(userStoryId);
 
+      // Taiga does not embed tasks in the user story payload. Tasks point at
+      // their parent story through user_story (the global story ID), so fetch
+      // the project tasks and filter client-side, like QueryExecutor does.
+      const projectTasks = await taigaService.listTasks(userStory.project);
+      const storyTasks = projectTasks.filter(task => task.user_story === userStory.id);
+
+      const tasksLabel = storyTasks.length
+        ? storyTasks
+            .map(task => `- #${task.ref} ${task.subject} (${getSafeValue(task.status_extra_info?.name, 'Unknown status')})`)
+            .join('\n')
+        : 'No tasks';
+
       const pointsLabel = userStory.total_points != null
         ? `${userStory.total_points} point(s)`
         : 'Not estimated';
@@ -84,7 +96,10 @@ export const getUserStoryTool = {
 
 📊 Metrics:
 - Points: ${pointsLabel}
-- Tasks: ${userStory.tasks?.length || 0}
+- Tasks: ${storyTasks.length}
+
+📋 Tasks:
+${tasksLabel}
 
 📝 Description:
 ${getSafeValue(userStory.description, 'No description')}

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `getUserStory` no longer always reports `Tasks: 0`. Taiga does not
+  embed tasks in the user story payload, so the old handler read a
+  field that is never present. On a live instance, story #1475
+  has tasks while the tool reported none, even though the sprint
+  stats counted 8 tasks. The handler now fetches the project tasks
+  and filters them by `user_story`, the same parent link the query
+  engine uses, and lists each task with ref, subject, and status.
+  Added `userStoryTasksFixTest.js`.
 - Comment tools no longer resolve an item number to the wrong issue.
   Taiga addresses issues twice: a per-project ref and a global ID, and
   the two number spaces interleave within one project. On

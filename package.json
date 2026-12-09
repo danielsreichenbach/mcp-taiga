@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/index.js",
     "start:http": "MCP_TRANSPORT=http node src/index.js",
-    "test": "node test/unitTest.js && node test/quickTest.js && node test/httpAuthTest.js && node test/queryParserFixTest.js && node test/assigneeRenderFixTest.js && node test/commentResolveFixTest.js && node test/issueResolveFixTest.js && node test/loggerTest.js",
+    "test": "node test/unitTest.js && node test/quickTest.js && node test/httpAuthTest.js && node test/queryParserFixTest.js && node test/assigneeRenderFixTest.js && node test/commentResolveFixTest.js && node test/issueResolveFixTest.js && node test/userStoryTasksFixTest.js && node test/loggerTest.js",
     "test:unit": "node test/unitTest.js",
     "test:quick": "node test/quickTest.js",
     "test:http": "node test/httpAuthTest.js",

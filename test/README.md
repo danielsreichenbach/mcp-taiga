@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `loggerTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `userStoryTasksFixTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -94,6 +94,18 @@ six issue tools that use it (`getIssue`, `updateIssueStatus`,
 - Missing-ref errors suggest `idType: "id"`; there is no silent ID fallback
 - `#ref` always means ref, regardless of `idType`
 - User story refs still resolve with the correct kind
+
+### `userStoryTasksFixTest.js` — user story task count regressions
+
+Regression tests for the task list in `getUserStory`
+(`src/tools/userStoryTools.js`).
+
+- Taiga does not embed tasks in the user story payload; the handler
+  fetches project tasks and filters them by `user_story`
+- The task count reflects the real tasks, not always 0
+- Each task renders with ref, subject, and status
+- Tasks of other user stories are excluded
+- Stories without tasks render `Tasks: 0` and `No tasks`
 
 ### `loggerTest.js` — leveled logging
 

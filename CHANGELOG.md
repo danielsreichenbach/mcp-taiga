@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `getIssue`, `updateIssueStatus`, `addIssueToSprint`, `assignIssue`,
   `editIssue`, and `deleteIssue` failed with 404 for user story refs.
   Mutations route through the endpoint that matches the resolved kind.
+  `updateIssueStatus` names the work item correctly in its message
+  ("user story #N" instead of "issue #N").
 
 ### Changed
 

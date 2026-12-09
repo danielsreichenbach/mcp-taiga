@@ -94,8 +94,9 @@ export const updateIssueStatusTool = {
       const meta = await getIssueMetadataMaps(projectId);
       const updatedIssue = await updateWorkItem(kind, issue.id, { status: statusId });
       const names = issueDisplayNames(updatedIssue, meta);
+      const kindLabel = kind === 'userStory' ? 'user story' : 'issue';
 
-      const successMessage = `Successfully updated status for issue #${updatedIssue.ref} to "${names.status}".
+      const successMessage = `Successfully updated status for ${kindLabel} #${updatedIssue.ref} to "${names.status}".
 
 Issue Details:
 - Subject: ${updatedIssue.subject}

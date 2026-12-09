@@ -5,6 +5,7 @@
  */
 
 import { TaigaService } from '../src/taigaService.js';
+import { updateIssueStatusTool } from '../src/tools/issueTools.js';
 import { API_ENDPOINTS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../src/constants.js';
 import { formatDate, createSuccessResponse, createErrorResponse, resolveProjectId, resolveIssue, resolveIssueOrUserStory } from '../src/utils.js';
 import {
@@ -287,6 +288,123 @@ class UnitTestRunner {
           error = e.message;
         }
         this.assert(error.includes('Issue or user story not found'), 'Unknown refs should report a clear error');
+      } finally {
+        Object.assign(proto, originals);
+      }
+    });
+
+    // Test updateIssueStatusTool for issues and user stories
+    // (ported from the removed chai/sinon issueTest.js, which was never
+    // runnable: chai and sinon are not dependencies of this package)
+    await this.test('updateIssueStatusTool routes issues and user stories', async () => {
+      const proto = TaigaService.prototype;
+      const originals = {
+        getProjectBySlug: proto.getProjectBySlug,
+        getIssue: proto.getIssue,
+        getUserStory: proto.getUserStory,
+        getIssueByRef: proto.getIssueByRef,
+        getUserStoryByRef: proto.getUserStoryByRef,
+        getIssueStatuses: proto.getIssueStatuses,
+        getUserStoryStatuses: proto.getUserStoryStatuses,
+        updateIssue: proto.updateIssue,
+        updateUserStory: proto.updateUserStory,
+        getIssueFiltersData: proto.getIssueFiltersData,
+        listMilestones: proto.listMilestones
+      };
+
+      const mockIssue = {
+        id: 123,
+        ref: 123,
+        subject: 'Test Issue',
+        project: 1,
+        project_extra_info: { name: 'Test Project' },
+        status_extra_info: { name: 'New' },
+        assigned_to_extra_info: null,
+        milestone: null
+      };
+      const mockStory = {
+        id: 1442,
+        ref: 1633,
+        subject: 'Test Story',
+        project: 2,
+        project_extra_info: { name: 'Story Project' },
+        status_extra_info: { name: 'New' },
+        assigned_to_extra_info: null,
+        milestone: null
+      };
+      const issueStatuses = [
+        { id: 1, name: 'New', project: 1 },
+        { id: 2, name: 'In Progress', project: 1 },
+        { id: 3, name: 'Done', project: 1 }
+      ];
+      const storyStatuses = [
+        { id: 307, name: 'New', project: 2 },
+        { id: 309, name: 'In progress', project: 2 },
+        { id: 311, name: 'Done', project: 2 }
+      ];
+
+      let updateIssueCalls = [];
+      let updateUserStoryCalls = [];
+      // Tool responses use the MCP content shape: { content: [{ type, text }], isError? }
+      const textOf = result => result.content?.[0]?.text || '';
+
+      try {
+        TaigaService.prototype.getIssueFiltersData = async () => ({});
+        TaigaService.prototype.listMilestones = async () => [];
+        TaigaService.prototype.getIssueStatuses = async () => issueStatuses;
+        TaigaService.prototype.getUserStoryStatuses = async () => storyStatuses;
+        TaigaService.prototype.updateIssue = async (id, data) => {
+          updateIssueCalls.push({ id, data });
+          return { ...mockIssue, status: data.status, status_extra_info: { name: 'In Progress' } };
+        };
+        TaigaService.prototype.updateUserStory = async (id, data) => {
+          updateUserStoryCalls.push({ id, data });
+          return { ...mockStory, status: data.status, status_extra_info: { name: 'In progress' } };
+        };
+
+        // Scenario 1: bare issue ID updates through the issues endpoint
+        TaigaService.prototype.getIssue = async () => mockIssue;
+        TaigaService.prototype.getUserStory = async () => {
+          throw new Error('not a story');
+        };
+        let result = await updateIssueStatusTool.handler({ issueIdentifier: '123', status: 'In Progress' });
+        this.assert(result.isError !== true, 'Valid status update should succeed');
+        this.assert(textOf(result).includes('Successfully updated status for issue #123 to "In Progress"'), 'Message should name the issue and the new status');
+        this.assert(updateIssueCalls.length === 1 && updateIssueCalls[0].id === 123 && updateIssueCalls[0].data.status === 2, 'updateIssue should receive the resolved status id');
+        this.assert(updateUserStoryCalls.length === 0, 'User story endpoint must not be touched for an issue');
+
+        // Scenario 2: invalid status name lists the available statuses
+        result = await updateIssueStatusTool.handler({ issueIdentifier: '123', status: 'NonExistentStatus' });
+        this.assert(result.isError === true, 'Invalid status should fail');
+        this.assert(textOf(result).includes('Invalid status name: "NonExistentStatus"'), 'Error should name the invalid status');
+        this.assert(textOf(result).includes('- New (ID: 1)'), 'Error should list the available statuses');
+        this.assert(updateIssueCalls.length === 1, 'No update should happen for an invalid status');
+
+        // Scenario 3: resolution failure surfaces as an error response
+        TaigaService.prototype.getIssue = async () => {
+          throw new Error('404');
+        };
+        result = await updateIssueStatusTool.handler({ issueIdentifier: '999', status: 'Done' });
+        this.assert(result.isError === true, 'Unresolvable identifier should fail');
+        this.assert(textOf(result).includes('Failed to update issue status'), 'Error should wrap the resolution failure');
+
+        // Scenario 4: issue ref with project slug resolves via /issues/by_ref
+        TaigaService.prototype.getProjectBySlug = async () => ({ id: 1 });
+        TaigaService.prototype.getIssueByRef = async ref => ({ ...mockIssue, ref: Number(ref) });
+        result = await updateIssueStatusTool.handler({ issueIdentifier: '#42', status: 'Done', projectIdentifier: 'test-project' });
+        this.assert(result.isError !== true, 'Issue ref should update successfully');
+        this.assert(updateIssueCalls.length === 2 && updateIssueCalls[1].data.status === 3, 'Ref path should pass the project status id');
+
+        // Scenario 5: user story ref routes to the user story endpoints
+        TaigaService.prototype.getIssueByRef = async () => {
+          throw new Error('404');
+        };
+        TaigaService.prototype.getUserStoryByRef = async ref => ({ ...mockStory, ref: Number(ref) });
+        result = await updateIssueStatusTool.handler({ issueIdentifier: '#1633', status: 'In progress', projectIdentifier: 'test-project' });
+        this.assert(result.isError !== true, 'User story status update should succeed');
+        this.assert(updateUserStoryCalls.length === 1 && updateUserStoryCalls[0].id === 1442 && updateUserStoryCalls[0].data.status === 309, 'User story should update via updateUserStory with the story status id');
+        this.assert(updateIssueCalls.length === 2, 'Issue endpoint must not be touched for a user story');
+        this.assert(textOf(result).includes('user story #1633'), 'Message should name the user story');
       } finally {
         Object.assign(proto, originals);
       }

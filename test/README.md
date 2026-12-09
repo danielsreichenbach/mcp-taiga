@@ -100,14 +100,6 @@ This suite is slower and can be flaky in restricted environments.
 Tests real Taiga API connectivity and end-to-end workflows. It needs
 credentials in `.env`. The suite skips tests when credentials are missing.
 
-## Ad-hoc scripts
-
-The directory also contains one-off verification scripts
-(`debug*.js`, `finalCommentFunctionTest.js`, `listCommentsFixTest.js`,
-`backwardCompatibilityTest.js`). They were used to verify specific fixes.
-They are not part of the npm test commands. Run them directly with
-`node test/<file>.js` when you need them.
-
 ## Environment setup
 
 The offline suites (`npm test`) need no setup.

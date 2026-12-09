@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `userStoryTasksFixTest.js` + `loggerTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `userStoryTasksFixTest.js` + `taskTagsTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -106,6 +106,16 @@ Regression tests for the task list in `getUserStory`
 - Each task renders with ref, subject, and status
 - Tasks of other user stories are excluded
 - Stories without tasks render `Tasks: 0` and `No tasks`
+
+### `taskTagsTest.js` — task tag read/write
+
+Tests task tag support in `src/tools/taskTools.js`:
+
+- `getTask` renders tags and shows `No tags` when empty
+- `editTask` sends tags to the service and renders the new tags
+- `editTask` combines tags with status updates
+- `editTask` without fields fails with a message that names tags
+- Schema and description contracts
 
 ### `loggerTest.js` — leveled logging
 

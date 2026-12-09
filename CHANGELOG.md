@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Task tags can be read and written. `getTask` now renders the tag
+  list; before, task tags were invisible because the handler never
+  printed them. `editTask` gained a `tags` field that replaces the
+  whole tag list; before, tags could only be set at creation time.
+  Added `taskTagsTest.js`.
+
 ### Fixed
 
 - `getUserStory` no longer always reports `Tasks: 0`. Taiga does not

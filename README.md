@@ -492,7 +492,7 @@ REST API that this server calls.
 | `createTask` | Create tasks linked to user stories |
 | `listTasks` | List all tasks in a project |
 | `getTask` | Get detailed task information |
-| `editTask` | Update task subject, description, or status |
+| `editTask` | Update task subject, description, status, or tags |
 | `deleteTask` | Permanently delete a task |
 | `listTaskStatuses` | List task statuses with their IDs |
 

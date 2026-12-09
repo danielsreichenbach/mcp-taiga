@@ -10,6 +10,7 @@ import {
   findIdByName,
   getSafeValue,
   formatUserName,
+  formatTags,
   createErrorResponse,
   createSuccessResponse
 } from '../utils.js';
@@ -123,7 +124,7 @@ export const listTasksTool = {
  */
 export const getTaskTool = {
   name: 'getTask',
-  description: 'Get one task: subject, description, status, assignee, parent user story, project, and dates. taskId is the global task ID shown by listTasks.',
+  description: 'Get one task: subject, description, status, assignee, parent user story, project, tags, and dates. taskId is the global task ID shown by listTasks.',
   schema: {
     taskId: z.number().describe('Task ID')
   },
@@ -144,6 +145,7 @@ Status: ${getSafeValue(task.status_extra_info?.name)}
 Assigned to: ${assignedNames}
 User Story: ${task.user_story_extra_info?.ref ? `#${task.user_story_extra_info.ref}` : (task.user_story ? `ID ${task.user_story}` : 'None')}
 Project: ${getSafeValue(task.project_extra_info?.name)}
+Tags: ${getSafeValue(formatTags(task.tags), 'No tags')}
 Created: ${new Date(task.created_date).toLocaleString()}
 Modified: ${new Date(task.modified_date).toLocaleString()}`;
 
@@ -159,21 +161,23 @@ Modified: ${new Date(task.modified_date).toLocaleString()}`;
  */
 export const editTaskTool = {
   name: 'editTask',
-  description: 'Update a task\'s subject, description, or status. Only provided fields are changed. taskId is the global task ID shown by listTasks; status is a name from listTaskStatuses.',
+  description: 'Update a task\'s subject, description, status, or tags. Only provided fields are changed. taskId is the global task ID shown by listTasks; status is a name from listTaskStatuses; tags replaces the whole tag list.',
   schema: {
     taskId: z.number().describe('Task ID'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
-    status: z.string().optional().describe('New status name (e.g., "Done"). Use listTaskStatuses to see available statuses.')
+    status: z.string().optional().describe('New status name (e.g., "Done"). Use listTaskStatuses to see available statuses.'),
+    tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)')
   },
 
-  handler: async ({ taskId, subject, description, status }) => {
+  handler: async ({ taskId, subject, description, status, tags }) => {
     try {
       const task = await taigaService.getTask(taskId);
 
       const updateData = {};
       if (subject !== undefined) updateData.subject = subject;
       if (description !== undefined) updateData.description = description;
+      if (tags !== undefined) updateData.tags = tags;
 
       if (status !== undefined) {
         const statuses = await taigaService.getTaskStatuses(task.project);
@@ -188,7 +192,7 @@ export const editTaskTool = {
       }
 
       if (Object.keys(updateData).length === 0) {
-        return createErrorResponse('No update fields provided. Provide subject, description, or status.');
+        return createErrorResponse('No update fields provided. Provide subject, description, status, or tags.');
       }
 
       const updatedTask = await taigaService.editTask(taskId, updateData);
@@ -196,7 +200,8 @@ export const editTaskTool = {
       return createSuccessResponse(`Task updated successfully
 
 Task: #${updatedTask.ref} - ${updatedTask.subject}
-Status: ${getSafeValue(updatedTask.status_extra_info?.name)}`);
+Status: ${getSafeValue(updatedTask.status_extra_info?.name)}
+Tags: ${getSafeValue(formatTags(updatedTask.tags), 'No tags')}`);
     } catch (error) {
       return createErrorResponse(`Failed to edit task: ${error.message}`);
     }

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Comment tools no longer resolve an item number to the wrong issue.
+  Taiga addresses issues twice: a per-project ref and a global ID, and
+  the two number spaces interleave within one project. On
+  a live instance, ref 1516 is issue #1516 while global ID 1516
+  is issue #1325. The old code tried the ref lookup first and used it
+  silently whenever a ref existed, so a caller holding a global ID got
+  another issue's comments or posted a comment onto the wrong issue.
+  The four comment tools now take an explicit `idType` (`"ref"`
+  default, `"id"`) and run exactly one lookup per call. `editComment`
+  and `deleteComment` resolve the item through the same path, so all
+  four tools share one contract. Tool descriptions now state this
+  behaviour. Added `commentResolveFixTest.js`.
 - Issue tools now resolve user story references and IDs. Taiga serves
   issues and user stories on separate endpoints (`/issues` versus
   `/userstories`), and a ref can belong to either type, so

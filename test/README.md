@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `loggerTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -69,6 +69,18 @@ Regression tests for the advanced query engine (`src/query/`).
 
 Regression tests for the assignee name rendering in tool output
 (`formatUserName` in `src/utils.js`).
+
+### `commentResolveFixTest.js` — comment item resolution regressions
+
+Regression tests for issue number resolution in the comment tools
+(`resolveAndGetItem` in `src/tools/commentTools.js`).
+
+- Issue refs are the default; the global ID lookup never runs for them
+- `idType: "id"` resolves the same number to the issue with that global ID
+- Global IDs from another project are rejected with the reason
+- Missing-ref errors point to `idType: "id"`
+- User stories and tasks use the global ID directly
+- Tool descriptions and schemas stay in sync with the resolution rules
 
 ### `loggerTest.js` — leveled logging
 

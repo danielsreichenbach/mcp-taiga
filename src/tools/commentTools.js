@@ -16,12 +16,19 @@ const taigaService = new TaigaService();
 
 /**
  * Resolve and get the actual item
+ *
+ * Taiga addresses issues twice: once by per-project ref (the #NNNN shown in
+ * the Taiga UI) and once by global ID. The two number spaces interleave, so
+ * a bare number cannot reveal which one the caller means. The tools take an
+ * explicit idType instead: "ref" (default) or "id". Exactly one lookup runs
+ * per call, so a number can never resolve to two different issues.
  * @param {string} itemType - Type of item
- * @param {number} itemId - Item ID
+ * @param {number} itemId - Item ref (issues, default) or global ID
  * @param {string} projectIdentifier - Project identifier
+ * @param {string} idType - "ref" (default) or "id"; issues only
  * @returns {Promise<Object>} - The actual item
  */
-async function resolveAndGetItem(itemType, itemId, projectIdentifier) {
+async function resolveAndGetItem(itemType, itemId, projectIdentifier, idType = 'ref') {
   // For issues, projectIdentifier is required
   if (itemType === 'issue' && !projectIdentifier) {
     throw new Error('Project identifier is required when working with issues. Please provide projectIdentifier parameter.');
@@ -29,24 +36,30 @@ async function resolveAndGetItem(itemType, itemId, projectIdentifier) {
 
   // Resolve the project ID
   const projectId = projectIdentifier ? await resolveProjectId(projectIdentifier) : null;
-  
+
   // Get the actual item based on itemType, ensuring it exists in the specified project
   let actualItem;
   if (itemType === 'issue') {
-    // For issues, try ref number first, then direct ID
-    try {
-      // First try as reference number (e.g., #829)
-      actualItem = await taigaService.getIssueByRef(itemId, projectId);
-    } catch (refError) {
+    if (idType === 'id') {
+      // Explicit global ID lookup, scoped to the requested project
+      const issue = await taigaService.getIssue(itemId);
+      if (issue.project !== projectId) {
+        throw new Error(
+          `Issue global ID ${itemId} belongs to project #${issue.project}, not to project ${projectIdentifier}`
+        );
+      }
+      actualItem = issue;
+    } else {
+      // Default: ref semantics. Bare numbers copied from the Taiga UI are
+      // refs; a caller holding a global ID must pass idType "id".
       try {
-        // If ref lookup fails, try as direct ID
-        actualItem = await taigaService.getIssue(itemId);
-        // Check that it belongs to the correct project
-        if (actualItem.project !== projectId) {
-          throw new Error(`Issue #${itemId} does not belong to project ${projectIdentifier}`);
-        }
-      } catch (idError) {
-        throw new Error(`Issue #${itemId} not found in project ${projectIdentifier}. Tried both ref and ID: ${refError.message}, ${idError.message}`);
+        actualItem = await taigaService.getIssueByRef(itemId, projectId);
+      } catch (refError) {
+        throw new Error(
+          `Issue ref ${itemId} not found in project ${projectIdentifier}. ` +
+          `If ${itemId} is a global ID, pass it with idType "id". ` +
+          `Original error: ${refError.message}`
+        );
       }
     }
   } else {
@@ -62,14 +75,15 @@ async function resolveAndGetItem(itemType, itemId, projectIdentifier) {
  */
 export const addCommentTool = {
   name: 'addComment',
-  description: 'Add a comment to an issue, user story, or task. For issues, projectIdentifier is required; itemId is the global item ID (issues also accept a "#ref" style number via the ID fallback). Comment IDs shown by listComments are needed for editComment/deleteComment.',
+  description: 'Add a comment to an issue, user story, or task. Issues are addressed by per-project ref number by default (the #NNNN shown in the Taiga UI); pass idType "id" to address an issue by its global ID. For user stories and tasks, itemId is always the global item ID. projectIdentifier is required for issues. Comment IDs shown by listComments are needed for editComment/deleteComment.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to comment on'),
-    itemId: z.number().describe('ID of the issue, user story, or task'),
+    itemId: z.number().describe('Ref number for issues (default), global ID with idType "id", or global ID for user stories and tasks'),
     projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For issues: "ref" (default) reads itemId as the per-project ref number, "id" reads it as the global ID. Ignored for user stories and tasks'),
     comment: z.string().min(1).describe('Comment content to add')
   },
-  handler: async ({ itemType, itemId, projectIdentifier, comment }) => {
+  handler: async ({ itemType, itemId, projectIdentifier, idType, comment }) => {
     try {
       // Check authentication status
       if (!taigaService.isAuthenticated()) {
@@ -77,7 +91,7 @@ export const addCommentTool = {
       }
 
       // Resolve and get the actual item
-      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier);
+      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier, idType);
 
       // Build the comment data
       const commentData = {
@@ -108,13 +122,14 @@ export const addCommentTool = {
  */
 export const listCommentsTool = {
   name: 'listComments',
-  description: 'List the comments of an issue, user story, or task with author, timestamp, and comment ID (UUID). The comment ID is required for editComment and deleteComment. For issues, projectIdentifier is required.',
+  description: 'List the comments of an issue, user story, or task with author, timestamp, and comment ID (UUID). Issues are addressed by per-project ref number by default (the #NNNN shown in the Taiga UI); pass idType "id" to address an issue by its global ID. For user stories and tasks, itemId is always the global item ID. projectIdentifier is required for issues. The comment ID is required for editComment and deleteComment.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to get comments for'),
-    itemId: z.number().describe('ID of the issue, user story, or task'),
-    projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)')
+    itemId: z.number().describe('Ref number for issues (default), global ID with idType "id", or global ID for user stories and tasks'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For issues: "ref" (default) reads itemId as the per-project ref number, "id" reads it as the global ID. Ignored for user stories and tasks')
   },
-  handler: async ({ itemType, itemId, projectIdentifier }) => {
+  handler: async ({ itemType, itemId, projectIdentifier, idType }) => {
     try {
       // Check authentication status
       if (!taigaService.isAuthenticated()) {
@@ -122,7 +137,7 @@ export const listCommentsTool = {
       }
 
       // Resolve and get the actual item
-      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier);
+      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier, idType);
 
       // Get item history (includes comments)
       const history = await taigaService.getItemHistory(itemType, actualItem.id);
@@ -149,17 +164,27 @@ export const listCommentsTool = {
  */
 export const editCommentTool = {
   name: 'editComment',
-  description: 'Edit the text of an existing comment. itemType and itemId identify the item; commentId is the UUID shown by listComments.',
+  description: 'Edit the text of an existing comment. The item is addressed like listComments does (issue ref by default, idType "id" for a global ID; user stories and tasks use the global ID); commentId is the UUID shown by listComments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
-    itemId: z.number().describe('ID of the item the comment belongs to'),
+    itemId: z.number().describe('Ref number for issues (default), global ID with idType "id", or global ID for user stories and tasks'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For issues: "ref" (default) reads itemId as the per-project ref number, "id" reads it as the global ID. Ignored for user stories and tasks'),
     commentId: z.string().describe('Comment ID (UUID shown by listComments)'),
     newComment: z.string().min(1).describe('New comment content')
   },
-  handler: async ({ itemType, itemId, commentId, newComment }) => {
+  handler: async ({ itemType, itemId, projectIdentifier, idType, commentId, newComment }) => {
     try {
+      // Check authentication status
+      if (!taigaService.isAuthenticated()) {
+        return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
+      }
+
+      // Resolve and get the actual item
+      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier, idType);
+
       // Edit the comment (the API returns 204 with an empty body)
-      await taigaService.editComment(itemType, itemId, commentId, newComment);
+      await taigaService.editComment(itemType, actualItem.id, commentId, newComment);
 
       return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_EDITED}\n\nComment ${commentId} edited successfully`);
 
@@ -177,16 +202,26 @@ export const editCommentTool = {
  */
 export const deleteCommentTool = {
   name: 'deleteComment',
-  description: 'Delete a comment. itemType and itemId identify the item; commentId is the UUID shown by listComments. Taiga soft-deletes comments.',
+  description: 'Delete a comment. The item is addressed like listComments does (issue ref by default, idType "id" for a global ID; user stories and tasks use the global ID); commentId is the UUID shown by listComments. Taiga soft-deletes comments.',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item the comment belongs to'),
-    itemId: z.number().describe('ID of the item the comment belongs to'),
+    itemId: z.number().describe('Ref number for issues (default), global ID with idType "id", or global ID for user stories and tasks'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required for issues)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For issues: "ref" (default) reads itemId as the per-project ref number, "id" reads it as the global ID. Ignored for user stories and tasks'),
     commentId: z.string().describe('Comment ID (UUID shown by listComments)')
   },
-  handler: async ({ itemType, itemId, commentId }) => {
+  handler: async ({ itemType, itemId, projectIdentifier, idType, commentId }) => {
     try {
+      // Check authentication status
+      if (!taigaService.isAuthenticated()) {
+        return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
+      }
+
+      // Resolve and get the actual item
+      const actualItem = await resolveAndGetItem(itemType, itemId, projectIdentifier, idType);
+
       // Delete the comment (the API returns 204 with an empty body)
-      await taigaService.deleteComment(itemType, itemId, commentId);
+      await taigaService.deleteComment(itemType, actualItem.id, commentId);
 
       return createSuccessResponse(`${SUCCESS_MESSAGES.COMMENT_DELETED}\n\nComment ${commentId} deleted successfully`);
 

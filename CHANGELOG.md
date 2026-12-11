@@ -5,6 +5,27 @@ All notable changes to Taiga MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Task tools now resolve per-project refs. `getTask`, `editTask`, and
+  `deleteTask` accepted only global task IDs; a bare number from the
+  Taiga UI is a per-project ref, so it could 404 or resolve to an
+  unrelated task. The three tools now share the issue and user story
+  contract: bare numbers mean refs by default and `idType: "id"`
+  addresses the global ID space; exactly one number space is queried
+  per call. Mutations patch the resolved global ID. Added a
+  `getTaskByRef` service method and a `resolveTask` helper. Extended
+  `taskTagsTest.js` with ref-resolution coverage.
+
+### Changed
+
+- The repo skill (`.agents/skill/taiga/SKILL.md`) documents the three
+  work item types and the ref-versus-global-ID contract. The
+  `listTasks` description now mentions the subject and how to address
+  tasks with refs.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added

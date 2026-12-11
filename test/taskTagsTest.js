@@ -45,9 +45,13 @@ const taskWithoutTag = { ...taskWithTag, id: 1692, ref: 1484, subject: 'Example 
 
 let editCalls = [];
 TaigaService.prototype.getTask = async (id) => {
-  if (id === 1691) return taskWithTag;
-  if (id === 1692) return taskWithoutTag;
+  if (Number(id) === 1691) return taskWithTag;
+  if (Number(id) === 1692) return taskWithoutTag;
   throw new Error(`404: no task with id ${id}`);
+};
+TaigaService.prototype.getTaskByRef = async (ref, projectId) => {
+  if (ref === '1476' && projectId === PROJECT) return taskWithTag;
+  throw new Error(`404: no task with ref ${ref}`);
 };
 TaigaService.prototype.editTask = async (id, updateData) => {
   editCalls.push({ id, updateData });
@@ -59,18 +63,23 @@ TaigaService.prototype.getTaskStatuses = async () => [
   { id: 3, name: 'Done' },
 ];
 
-// 1. getTask renders the tags
-let response = await getTaskTool.handler({ taskId: 1691 });
+// 1. getTask renders the tags (by global ID)
+let response = await getTaskTool.handler({ taskIdentifier: '1691', idType: 'id' });
 let text = response.content[0].text;
 assert('getTask renders tags', text.includes('Tags: alpha'), text);
 
 // 2. getTask shows "No tags" for a tagless task
-response = await getTaskTool.handler({ taskId: 1692 });
+response = await getTaskTool.handler({ taskIdentifier: '1692', idType: 'id' });
 text = response.content[0].text;
 assert('getTask shows "No tags" when empty', text.includes('Tags: No tags'), text);
 
+// 2b. getTask resolves by per-project ref (the Taiga UI number)
+response = await getTaskTool.handler({ taskIdentifier: '1476', projectIdentifier: '122' });
+text = response.content[0].text;
+assert('getTask resolves by ref', text.includes('Weekly test print for the example plotter'), text);
+
 // 3. editTask passes tags through to the service
-response = await editTaskTool.handler({ taskId: 1691, tags: ['alpha', 'beta'] });
+response = await editTaskTool.handler({ taskIdentifier: '1691', idType: 'id', tags: ['alpha', 'beta'] });
 text = response.content[0].text;
 assert('editTask sends tags to the service',
   editCalls.length === 1 && JSON.stringify(editCalls[0].updateData) === JSON.stringify({ tags: ['alpha', 'beta'] }),
@@ -79,14 +88,14 @@ assert('editTask result renders the new tags', text.includes('Tags: alpha, beta'
 
 // 4. editTask combines tags with other fields
 editCalls = [];
-response = await editTaskTool.handler({ taskId: 1691, status: 'Done', tags: ['gamma'] });
+response = await editTaskTool.handler({ taskIdentifier: '1691', idType: 'id', status: 'Done', tags: ['gamma'] });
 text = response.content[0].text;
 assert('editTask combines status and tags',
   editCalls.length === 1 && editCalls[0].updateData.status === 3 && JSON.stringify(editCalls[0].updateData.tags) === JSON.stringify(['gamma']),
   JSON.stringify(editCalls));
 
 // 5. editTask with no fields still fails, and the message names tags
-response = await editTaskTool.handler({ taskId: 1691 });
+response = await editTaskTool.handler({ taskIdentifier: '1691', idType: 'id' });
 text = response.content[0].text;
 assert('editTask without fields fails and names tags',
   text.includes('No update fields provided') && text.includes('tags'),
@@ -94,8 +103,11 @@ assert('editTask without fields fails and names tags',
 
 // 6. Schema and description contract
 assert('editTask schema has tags', editTaskTool.schema.tags !== undefined);
+assert('editTask schema has idType', editTaskTool.schema.idType !== undefined);
+assert('getTask schema has idType', getTaskTool.schema.idType !== undefined);
 assert('editTask description mentions tags', editTaskTool.description.includes('tags'), editTaskTool.description);
 assert('getTask description mentions tags', getTaskTool.description.includes('tags'), getTaskTool.description);
+assert('getTask description documents ref support', getTaskTool.description.includes('ref'), getTaskTool.description);
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

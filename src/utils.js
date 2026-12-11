@@ -223,6 +223,70 @@ export async function resolveUserStory(userStoryIdentifier, projectIdentifier, i
 }
 
 /**
+ * Resolve a task identifier to a Taiga task.
+ * A bare number can name the per-project ref or the global ID, exactly as
+ * for issues and user stories. Bare numbers mean refs by default; pass
+ * idType "id" to address the global ID space. Exactly one number space is
+ * queried per call, so a number can never silently resolve to an unrelated
+ * task.
+ * @param {string} taskIdentifier - Task ref (bare or "#123"), or global ID with idType "id"
+ * @param {string} [projectIdentifier] - Project ID or slug (required for refs)
+ * @param {string} [idType] - "ref" (default) or "id" for bare numbers
+ * @returns {Promise<Object>} - Resolved task
+ */
+export async function resolveTask(taskIdentifier, projectIdentifier, idType = 'ref') {
+  // "#ref" always means the per-project ref space.
+  if (String(taskIdentifier).startsWith('#')) {
+    if (!projectIdentifier) {
+      throw new Error('Project identifier is required when using a task reference number');
+    }
+
+    const projectId = await resolveProjectId(projectIdentifier);
+    const ref = String(taskIdentifier).substring(1);
+    return taigaService.getTaskByRef(ref, projectId);
+  }
+
+  if (/^\d+$/.test(String(taskIdentifier))) {
+    if (projectIdentifier) {
+      const projectId = await resolveProjectId(projectIdentifier);
+
+      if (idType === 'id') {
+        // Explicit global ID lookup, verified against the given project.
+        const task = await taigaService.getTask(taskIdentifier);
+        if (task.project !== projectId) {
+          throw new Error(
+            `Task ID ${taskIdentifier} belongs to project #${task.project}, not to the requested project #${projectId}`
+          );
+        }
+        return task;
+      }
+
+      // Default: ref semantics, as shown in the Taiga UI.
+      try {
+        return await taigaService.getTaskByRef(taskIdentifier, projectId);
+      } catch (error) {
+        throw new Error(
+          `Task not found by reference number "#${taskIdentifier}" in project ${projectIdentifier}. ` +
+          `If ${taskIdentifier} is a global ID, pass idType "id". Original error: ${error.message}`
+        );
+      }
+    }
+
+    // No project identifier available, can only try the global ID space.
+    try {
+      return await taigaService.getTask(taskIdentifier);
+    } catch (error) {
+      throw new Error(
+        `Task ID "${taskIdentifier}" not found. If this is a reference number, provide projectIdentifier or use "#${taskIdentifier}" format. Original error: ${error.message}`
+      );
+    }
+  }
+
+  // For non-numeric strings, pass the identifier to the ID endpoint.
+  return taigaService.getTask(taskIdentifier);
+}
+
+/**
  * Find ID by name in a collection
  * @param {Array} collection - Array of objects with name property
  * @param {string} name - Name to find

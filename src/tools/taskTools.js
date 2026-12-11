@@ -5,8 +5,9 @@
 import { z } from 'zod';
 import { TaigaService } from '../taigaService.js';
 import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES } from '../constants.js';
-import { 
+import {
   resolveProjectId,
+  resolveTask,
   findIdByName,
   getSafeValue,
   formatUserName,
@@ -92,7 +93,7 @@ User Story: #${createdTask.user_story_extra_info?.ref} - ${createdTask.user_stor
  */
 export const listTasksTool = {
   name: 'listTasks',
-  description: 'List all tasks in a project with their reference number, global ID, status, and assignee. projectIdentifier is the project ID or slug (see listProjects).',
+  description: 'List all tasks in a project with their reference number, global ID, subject, status, and assignee. Use the ref number (or "#ref") with projectIdentifier for getTask, editTask, and deleteTask; pass idType "id" to address a task by its global ID.',
   schema: {
     projectIdentifier: z.string().describe('Project ID or slug')
   },
@@ -124,14 +125,16 @@ export const listTasksTool = {
  */
 export const getTaskTool = {
   name: 'getTask',
-  description: 'Get one task: subject, description, status, assignee, parent user story, project, tags, and dates. taskId is the global task ID shown by listTasks.',
+  description: 'Get one task: subject, description, status, assignee, parent user story, project, tags, and dates. taskIdentifier is the per-project ref number (default), "#ref", or a global ID with idType "id" (with projectIdentifier).',
   schema: {
-    taskId: z.number().describe('Task ID')
+    taskIdentifier: z.string().describe('Task ref number (default), "#ref", or global ID with idType "id" (e.g., "1548", "#1548")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads taskIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
 
-  handler: async ({ taskId }) => {
+  handler: async ({ taskIdentifier, projectIdentifier, idType }) => {
     try {
-      const task = await taigaService.getTask(taskId);
+      const task = await resolveTask(taskIdentifier, projectIdentifier, idType);
 
       const assignedNames = formatUserName(task.assigned_to_extra_info) || 'Unassigned';
 
@@ -161,18 +164,20 @@ Modified: ${new Date(task.modified_date).toLocaleString()}`;
  */
 export const editTaskTool = {
   name: 'editTask',
-  description: 'Update a task\'s subject, description, status, or tags. Only provided fields are changed. taskId is the global task ID shown by listTasks; status is a name from listTaskStatuses; tags replaces the whole tag list.',
+  description: 'Update a task\'s subject, description, status, or tags. Only provided fields are changed. taskIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. status is a name from listTaskStatuses; tags replaces the whole tag list.',
   schema: {
-    taskId: z.number().describe('Task ID'),
+    taskIdentifier: z.string().describe('Task ref number (default), "#ref", or global ID with idType "id" (e.g., "1548", "#1548")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads taskIdentifier as the per-project ref number, "id" reads it as the global ID'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
     status: z.string().optional().describe('New status name (e.g., "Done"). Use listTaskStatuses to see available statuses.'),
     tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)')
   },
 
-  handler: async ({ taskId, subject, description, status, tags }) => {
+  handler: async ({ taskIdentifier, projectIdentifier, idType, subject, description, status, tags }) => {
     try {
-      const task = await taigaService.getTask(taskId);
+      const task = await resolveTask(taskIdentifier, projectIdentifier, idType);
 
       const updateData = {};
       if (subject !== undefined) updateData.subject = subject;
@@ -195,7 +200,7 @@ export const editTaskTool = {
         return createErrorResponse('No update fields provided. Provide subject, description, status, or tags.');
       }
 
-      const updatedTask = await taigaService.editTask(taskId, updateData);
+      const updatedTask = await taigaService.editTask(task.id, updateData);
 
       return createSuccessResponse(`Task updated successfully
 
@@ -213,15 +218,17 @@ Tags: ${getSafeValue(formatTags(updatedTask.tags), 'No tags')}`);
  */
 export const deleteTaskTool = {
   name: 'deleteTask',
-  description: 'Permanently delete a task. This action cannot be undone. taskId is the global task ID shown by listTasks.',
+  description: 'Permanently delete a task. This action cannot be undone. taskIdentifier is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID.',
   schema: {
-    taskId: z.number().describe('Task ID')
+    taskIdentifier: z.string().describe('Task ref number (default), "#ref", or global ID with idType "id" (e.g., "1548", "#1548")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads taskIdentifier as the per-project ref number, "id" reads it as the global ID'),
   },
 
-  handler: async ({ taskId }) => {
+  handler: async ({ taskIdentifier, projectIdentifier, idType }) => {
     try {
-      const task = await taigaService.getTask(taskId);
-      await taigaService.deleteTask(taskId);
+      const task = await resolveTask(taskIdentifier, projectIdentifier, idType);
+      await taigaService.deleteTask(task.id);
 
       return createSuccessResponse(`Task deleted successfully
 

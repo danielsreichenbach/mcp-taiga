@@ -362,6 +362,25 @@ export class TaigaService {
   }
 
   /**
+   * Get a task by its reference number
+   * @param {string} ref - Task reference number
+   * @param {string} projectId - Project ID
+   * @returns {Promise<Object>} - Task object
+   */
+  async getTaskByRef(ref, projectId) {
+    try {
+      const client = await createAuthenticatedClient();
+      const response = await client.get(`${API_ENDPOINTS.TASKS}/by_ref`, {
+        params: { ref, project: projectId }
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`Failed to get task by ref ${ref}:`, error.message);
+      throw describeTaigaError(error, 'Failed to get task by reference from Taiga');
+    }
+  }
+
+  /**
    * Update a task
    * @param {number} taskId - Task ID
    * @param {Object} updateData - Data to update

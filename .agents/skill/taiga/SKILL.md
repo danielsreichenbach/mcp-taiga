@@ -1,6 +1,6 @@
 ---
 name: taiga
-description: Rules for Taiga work: default project, tags, writing style, and evidence. Use only when the user explicitly mentions Taiga. Then apply these rules for any taiga MCP tool call, reading or writing — issues, user stories, tasks, sprints, comments, wiki pages, or project lookups.
+description: Rules for Taiga work: project selection, tags, writing style, and evidence. Use only when the user explicitly mentions Taiga. Then apply these rules for any taiga MCP tool call, reading or writing — issues, user stories, tasks, sprints, comments, wiki pages, or project lookups.
 ---
 
 # Writing for Taiga
@@ -10,28 +10,21 @@ description: Rules for Taiga work: default project, tags, writing style, and evi
 Use Taiga tools only when the user explicitly mentions Taiga.
 Do not search or update Taiga on your own initiative.
 If the user does not mention Taiga, use another tool instead.
-Taskwarrior is the primary store for task state.
 
 Apply these rules to all Taiga content: issue subjects, descriptions,
 comments, user stories, tasks, and wiki pages.
 
 ## Project
 
-Work in the "Example Project" project (short name: `example-project`) by
-default. Only use a different project when the user names one explicitly.
+Work in the project the user names. If the user names none, list the
+projects and ask which one to use. Do not guess a project.
 
 ## Tags
 
-Use only the regional prefix tags. Each tag maps to exactly one domain:
-
-- `beta` — example.com
-- `alpha` — example.com
-- `gamma` — intern.example.cn
-
-One tag per item, matching the region it belongs to.
-Do not create or apply any other tag.
-If you need more classification than region, put it in the subject or
-description instead.
+Use only the tags the user defines for the Taiga instance.
+One tag per item. Do not create or apply any other tag.
+If you need more classification, put it in the subject or description
+instead.
 
 ## Hosts
 
@@ -46,8 +39,8 @@ Create a basic issue first. Put the initial problem in the description.
 Enrich the issue later with comments. Add each new finding as one atomic
 comment. Do not rewrite the description when new information arrives.
 
-For README or documentation prose, use the simplified-technical-english
-skill instead. Do not mix the two styles.
+Write README and documentation prose in Simplified Technical English
+(ASD-STE100) style. Do not mix the two styles.
 
 ## Comments
 
@@ -55,7 +48,6 @@ skill instead. Do not mix the two styles.
   verified reason they must be handled together.
 - Do not use headers unless a comment must cover multiple topics.
 - Do not put dates in headers.
-- Do not comment on expected Ansible output.
 - Do not mention commit states, branches, or pull requests unless the user
   explicitly asks for it.
 - Single-line commands and bare command names must always use code

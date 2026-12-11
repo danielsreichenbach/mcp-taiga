@@ -5,7 +5,7 @@ All notable changes to Taiga MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-11
 
 ### Added
 
@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comments. Added `timeout-minutes` to every job. Added a
   `concurrency` guard that never cancels a running release and keeps
   every tag push queued.
+- Docs and test fixtures now use neutral placeholders (example
+  domains, hosts, and subjects) instead of examples from a live
+  instance. No runtime changes.
 
 ## [2.0.1] - 2026-12-08
 

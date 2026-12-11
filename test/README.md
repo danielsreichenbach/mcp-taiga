@@ -6,7 +6,7 @@ This directory contains the test suites for Taiga MCP Server.
 
 | Command | Runs | Network needed |
 |---------|------|----------------|
-| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `userStoryTasksFixTest.js` + `taskTagsTest.js` + `loggerTest.js` | No |
+| `npm test` | `unitTest.js` + `quickTest.js` + `httpAuthTest.js` + `queryParserFixTest.js` + `assigneeRenderFixTest.js` + `commentResolveFixTest.js` + `issueResolveFixTest.js` + `userStoryResolveFixTest.js` + `userStoryTasksFixTest.js` + `taskTagsTest.js` + `loggerTest.js` | No |
 | `npm run test:unit` | `unitTest.js` | No |
 | `npm run test:quick` | `quickTest.js` | No |
 | `npm run test:http` | `httpAuthTest.js` | No (mock issuer) |
@@ -94,6 +94,22 @@ six issue tools that use it (`getIssue`, `updateIssueStatus`,
 - Missing-ref errors suggest `idType: "id"`; there is no silent ID fallback
 - `#ref` always means ref, regardless of `idType`
 - User story refs still resolve with the correct kind
+
+### `userStoryResolveFixTest.js` — user story reference resolution regressions
+
+Regression tests for `resolveUserStory` in `src/utils.js` and the five
+user story tools that use it (`getUserStory`, `assignUserStoryToSprint`,
+`updateUserStoryStatus`, `updateUserStory`, `deleteUserStory`).
+
+- Bare numbers resolve by ref; ID lookups never run for them
+- Interleaved numbers (one story's ref equals another story's global ID)
+  resolve to the ref space by default
+- `idType: "id"` resolves the same number to the story with that global ID
+- Global IDs from another project are rejected with the reason
+- Missing-ref errors suggest `idType: "id"`; there is no silent ID fallback
+- `#ref` always means ref, regardless of `idType`; it needs a project
+- Without a project, bare numbers keep the old ID-only behaviour
+- Mutations patch the resolved global ID, not the ref
 
 ### `userStoryTasksFixTest.js` — user story task count regressions
 

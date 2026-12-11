@@ -160,6 +160,69 @@ export async function resolveIssue(issueIdentifier, projectIdentifier, idType = 
 }
 
 /**
+ * Resolve a user story identifier to a Taiga user story.
+ * A bare number can name the per-project ref or the global ID, exactly as
+ * for issues. Bare numbers mean refs by default; pass idType "id" to
+ * address the global ID space. Exactly one number space is queried per
+ * call, so a number can never silently resolve to an unrelated story.
+ * @param {string} userStoryIdentifier - User story ref (bare or "#123"), or global ID with idType "id"
+ * @param {string} [projectIdentifier] - Project ID or slug (required for refs)
+ * @param {string} [idType] - "ref" (default) or "id" for bare numbers
+ * @returns {Promise<Object>} - Resolved user story
+ */
+export async function resolveUserStory(userStoryIdentifier, projectIdentifier, idType = 'ref') {
+  // "#ref" always means the per-project ref space.
+  if (userStoryIdentifier.startsWith('#')) {
+    if (!projectIdentifier) {
+      throw new Error('Project identifier is required when using a user story reference number');
+    }
+
+    const projectId = await resolveProjectId(projectIdentifier);
+    const ref = userStoryIdentifier.substring(1);
+    return taigaService.getUserStoryByRef(ref, projectId);
+  }
+
+  if (/^\d+$/.test(userStoryIdentifier)) {
+    if (projectIdentifier) {
+      const projectId = await resolveProjectId(projectIdentifier);
+
+      if (idType === 'id') {
+        // Explicit global ID lookup, verified against the given project.
+        const story = await taigaService.getUserStory(userStoryIdentifier);
+        if (story.project !== projectId) {
+          throw new Error(
+            `User story ID ${userStoryIdentifier} belongs to project #${story.project}, not to the requested project #${projectId}`
+          );
+        }
+        return story;
+      }
+
+      // Default: ref semantics, as shown in the Taiga UI.
+      try {
+        return await taigaService.getUserStoryByRef(userStoryIdentifier, projectId);
+      } catch (error) {
+        throw new Error(
+          `User story not found by reference number "#${userStoryIdentifier}" in project ${projectIdentifier}. ` +
+          `If ${userStoryIdentifier} is a global ID, pass idType "id". Original error: ${error.message}`
+        );
+      }
+    }
+
+    // No project identifier available, can only try the global ID space.
+    try {
+      return await taigaService.getUserStory(userStoryIdentifier);
+    } catch (error) {
+      throw new Error(
+        `User story ID "${userStoryIdentifier}" not found. If this is a reference number, provide projectIdentifier or use "#${userStoryIdentifier}" format. Original error: ${error.message}`
+      );
+    }
+  }
+
+  // For non-numeric strings, pass the identifier to the ID endpoint.
+  return taigaService.getUserStory(userStoryIdentifier);
+}
+
+/**
  * Find ID by name in a collection
  * @param {Array} collection - Array of objects with name property
  * @param {string} name - Name to find

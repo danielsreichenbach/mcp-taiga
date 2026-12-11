@@ -7,6 +7,7 @@ import { TaigaService } from '../taigaService.js';
 import { RESPONSE_TEMPLATES, SUCCESS_MESSAGES } from '../constants.js';
 import {
   resolveProjectId,
+  resolveUserStory,
   findIdByName,
   formatUserStoryList,
   getSafeValue,
@@ -49,13 +50,15 @@ export const listUserStoriesTool = {
  */
 export const getUserStoryTool = {
   name: 'getUserStory',
-  description: 'Get full details of one user story: status, epic, sprint, assignee, points, tasks, description, and tags. Requires the global user story ID (shown by listUserStories), not the per-project reference number.',
+  description: 'Get full details of one user story: status, epic, sprint, assignee, points, tasks, description, and tags. Accepts the per-project ref number (default), "#ref", or a global ID with idType "id" (with projectIdentifier).',
   schema: {
-    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
+    userStoryId: z.string().describe('User story ref number (default), "#ref", or global ID with idType "id" (e.g., "1475", "#1475")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads userStoryId as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ userStoryId }) => {
+  handler: async ({ userStoryId, projectIdentifier, idType }) => {
     try {
-      const userStory = await taigaService.getUserStory(userStoryId);
+      const userStory = await resolveUserStory(userStoryId, projectIdentifier, idType);
 
       // Taiga does not embed tasks in the user story payload. Tasks point at
       // their parent story through user_story (the global story ID), so fetch
@@ -184,19 +187,23 @@ Project: ${getSafeValue(createdStory.project_extra_info?.name)}`;
  */
 export const assignUserStoryToSprintTool = {
   name: 'assignUserStoryToSprint',
-  description: 'Assign a user story to a sprint (milestone), or unassign it. userStoryId is the global user story ID shown by listUserStories; milestoneId is the global sprint ID shown by listMilestones; pass "null" or omit it to remove the story from its sprint.',
+  description: 'Assign a user story to a sprint (milestone), or unassign it. userStoryId is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. milestoneId is the global sprint ID shown by listMilestones; pass "null" or omit it to remove the story from its sprint.',
   schema: {
-    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
+    userStoryId: z.string().describe('User story ref number (default), "#ref", or global ID with idType "id" (e.g., "1475", "#1475")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads userStoryId as the per-project ref number, "id" reads it as the global ID'),
     milestoneId: z.union([z.number(), z.string()]).optional().describe('Sprint (milestone) ID, or "null" to unassign from the sprint'),
   },
-  handler: async ({ userStoryId, milestoneId }) => {
+  handler: async ({ userStoryId, projectIdentifier, idType, milestoneId }) => {
     try {
+      const story = await resolveUserStory(userStoryId, projectIdentifier, idType);
+
       const unassign = milestoneId === undefined || milestoneId === null || String(milestoneId).toLowerCase() === 'null';
       const updateData = {
         milestone: unassign ? null : Number(milestoneId),
       };
 
-      const updatedStory = await taigaService.updateUserStory(userStoryId, updateData);
+      const updatedStory = await taigaService.updateUserStory(story.id, updateData);
 
       // PATCH responses carry milestone_name, not milestone_extra_info
       const sprintName = updatedStory.milestone_name || `ID ${updatedStory.milestone}`;
@@ -217,16 +224,17 @@ export const assignUserStoryToSprintTool = {
  */
 export const updateUserStoryStatusTool = {
   name: 'updateUserStoryStatus',
-  description: 'Change the status of a user story by status name (e.g. "New", "Ready", "In progress", "Done"). userStoryId is the global user story ID shown by listUserStories; use listUserStoryStatuses for valid names.',
+  description: 'Change the status of a user story by status name (e.g. "New", "Ready", "In progress", "Done"). userStoryId is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. Use listUserStoryStatuses for valid names.',
   schema: {
-    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
+    userStoryId: z.string().describe('User story ref number (default), "#ref", or global ID with idType "id" (e.g., "1475", "#1475")'),
     status: z.string().describe('Name of the target status (e.g., "New", "Ready", "In Progress", "Done")'),
-    projectIdentifier: z.string().optional().describe('Project ID or slug (informational; the story\'s own project is used)'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads userStoryId as the per-project ref number, "id" reads it as the global ID'),
   },
-  handler: async ({ userStoryId, status, projectIdentifier }) => {
+  handler: async ({ userStoryId, status, projectIdentifier, idType }) => {
     try {
-      // Get the user story first to determine project
-      const userStory = await taigaService.getUserStory(userStoryId);
+      // Resolve the story first; a ref needs the project, an ID does not.
+      const userStory = await resolveUserStory(userStoryId, projectIdentifier, idType);
       const projectId = userStory.project;
 
       // Get available statuses for this project
@@ -241,7 +249,7 @@ export const updateUserStoryStatusTool = {
       }
 
       // Update the user story status
-      const updatedStory = await taigaService.updateUserStory(userStoryId, { status: statusId });
+      const updatedStory = await taigaService.updateUserStory(userStory.id, { status: statusId });
 
       const sprintName = updatedStory.milestone != null
         ? (updatedStory.milestone_name || `ID ${updatedStory.milestone}`)
@@ -267,17 +275,21 @@ User Story Details:
  */
 export const updateUserStoryTool = {
   name: 'updateUserStory',
-  description: 'Update a user story\'s subject, description, tags, or points. userStoryId is the global user story ID shown by listUserStories. Only provided fields are changed. points replaces the estimate: pass a number (point value) or a point name (e.g. "3", "1/2"); pass "?" to mark the story as not estimated.',
+  description: 'Update a user story\'s subject, description, tags, or points. userStoryId is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID. Only provided fields are changed. points replaces the estimate: pass a number (point value) or a point name (e.g. "3", "1/2"); pass "?" to mark the story as not estimated.',
   schema: {
-    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)'),
+    userStoryId: z.string().describe('User story ref number (default), "#ref", or global ID with idType "id" (e.g., "1475", "#1475")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads userStoryId as the per-project ref number, "id" reads it as the global ID'),
     subject: z.string().optional().describe('New subject'),
     description: z.string().optional().describe('New description'),
     tags: z.array(z.string()).optional().describe('New tags (replaces the existing tag list)'),
     points: z.union([z.number(), z.string()]).optional().describe('New estimate: a number (point value) or point name (e.g. "3", "1/2", "?" for not estimated)')
   },
 
-  handler: async ({ userStoryId, subject, description, tags, points }) => {
+  handler: async ({ userStoryId, projectIdentifier, idType, subject, description, tags, points }) => {
     try {
+      const story = await resolveUserStory(userStoryId, projectIdentifier, idType);
+
       const updateData = {};
       if (subject !== undefined) updateData.subject = subject;
       if (description !== undefined) updateData.description = description;
@@ -287,7 +299,6 @@ export const updateUserStoryTool = {
       if (points !== undefined) {
         // Taiga stores estimates per role; resolve the value/name to the
         // project's point definitions and let the service build the payload.
-        const story = await taigaService.getUserStory(userStoryId);
         const resolved = await taigaService.resolveStoryPointsPayload(
           story.project,
           points,
@@ -301,7 +312,7 @@ export const updateUserStoryTool = {
         return createErrorResponse('No update fields provided. Provide subject, description, tags, or points.');
       }
 
-      const updatedStory = await taigaService.updateUserStory(userStoryId, updateData);
+      const updatedStory = await taigaService.updateUserStory(story.id, updateData);
 
       const pointsLabel = points !== undefined
         ? (pointName === '?' || updatedStory.total_points == null ? 'Not estimated' : `${pointName} (total: ${updatedStory.total_points})`)
@@ -324,15 +335,17 @@ Tags: ${formatTags(updatedStory.tags) || 'None'}`);
  */
 export const deleteUserStoryTool = {
   name: 'deleteUserStory',
-  description: 'Permanently delete a user story (and its tasks) from the project. This action cannot be undone. Requires the global user story ID.',
+  description: 'Permanently delete a user story (and its tasks) from the project. This action cannot be undone. userStoryId is the per-project ref number (default) or "#ref" with projectIdentifier; pass idType "id" for a global ID.',
   schema: {
-    userStoryId: z.string().describe('Global user story ID (shown by listUserStories)')
+    userStoryId: z.string().describe('User story ref number (default), "#ref", or global ID with idType "id" (e.g., "1475", "#1475")'),
+    projectIdentifier: z.string().optional().describe('Project ID or slug (required if using reference number)'),
+    idType: z.enum(['ref', 'id']).optional().describe('For bare numbers: "ref" (default) reads userStoryId as the per-project ref number, "id" reads it as the global ID')
   },
 
-  handler: async ({ userStoryId }) => {
+  handler: async ({ userStoryId, projectIdentifier, idType }) => {
     try {
-      const story = await taigaService.getUserStory(userStoryId);
-      await taigaService.deleteUserStory(userStoryId);
+      const story = await resolveUserStory(userStoryId, projectIdentifier, idType);
+      await taigaService.deleteUserStory(story.id);
 
       return createSuccessResponse(`User story deleted successfully
 

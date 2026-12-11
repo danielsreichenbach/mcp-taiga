@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- User story tools now resolve per-project refs. `getUserStory`,
+  `assignUserStoryToSprint`, `updateUserStoryStatus`, `updateUserStory`,
+  and `deleteUserStory` accepted only global IDs; a bare number from the
+  Taiga UI is a ref, so `getUserStory("1475")` failed with 404 even
+  though story #1475 exists (global ID 1398; service log, 2026-12-11).
+  The five tools now share the issue tools' contract: bare numbers mean
+  refs by default and `idType: "id"` addresses the global ID space;
+  exactly one number space is queried per call. Mutations patch the
+  resolved global ID. Added `userStoryResolveFixTest.js`.
 - `getUserStory` no longer always reports `Tasks: 0`. Taiga does not
   embed tasks in the user story payload, so the old handler read a
   field that is never present. On a live instance, story #1475
